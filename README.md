@@ -49,7 +49,7 @@ npm run capture
 npm run load -- http://127.0.0.1:3000
 ```
 
-Browser and capture commands use dist; run sequentially. Capture also needs ffmpeg and ffprobe with libvpx-vp9. Integration resets only krik_test, browser/capture only krik_capture, gated to the local Compose connection on 55439. Both launch isolated Node processes. Load requires the running app and takes about 100 s. `npm run pair` intentionally stops and restarts the local app replica; only run with the pair profile in **off** mode and no public traffic. It adds a fan and a real prediction. `npm run smoke` makes up to four live model calls, only after authorization. CI runs free quality and database gates.
+With npm run demo running, use node scripts/push-check.mjs to test the service worker in full Chromium via an injected event with no app page open. This does not test provider transport. Browser and capture commands use dist; run sequentially. Capture also needs ffmpeg and ffprobe with libvpx-vp9. Integration resets only krik_test, browser/capture only krik_capture, gated to the local Compose connection on 55439. Both launch isolated Node processes. Load requires the running app and takes about 100 s. `npm run pair` intentionally stops and restarts the local app replica; only run with the pair profile in **off** mode and no public traffic. It adds a fan and a real prediction. `npm run smoke` makes up to four live model calls, only after authorization. CI runs free quality and database gates.
 
 ## HTTP and WebSocket examples
 

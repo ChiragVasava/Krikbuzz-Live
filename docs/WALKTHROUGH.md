@@ -10,7 +10,7 @@ Use the loopback demo in [README](../README.md). Show the **test model** label. 
 
 ## 2–5 min • How do I trust the score?
 
-**Q: Where does a ball start?** In src/server.ts, tick calls advance in src/db.ts. The transaction locks demo, checks due time and gives bowl in src/cricket.ts the previous state and seq + 1. The scorer copies state; passing an explicit outcome makes it deterministic. The default sampling and timestamp are not needed to calculate totals. Show the two storage writes (balls and matches), innings upsert, settlement and COMMIT before publication.
+**Q: Where does a ball start?** In src/server.ts, tick calls advance in src/db.ts. The transaction locks demo, checks due time and gives bowl in src/cricket.ts the previous state, seq + 1, sampled outcome and event timestamp. The scorer copies state; the caller supplies randomness and time. Replaying identical inputs reproduces the entire event. Show the two storage writes (balls and matches), innings upsert, settlement and COMMIT before publication.
 
 **Q: Is 1.5 overs one and a half?** No, eleven legal deliveries. Trace 1, wide, 4, no-ball, dot, 2, wicket, 1: eight events, six legal, eight bat runs plus two extras = 10/1, 1.0, CRR 10.00. Show src/cricket.test.ts. A single swaps strike; at the end of the over they swap again. No-balls and wides affect seq and total but never consume a legal ball.
 
@@ -42,7 +42,7 @@ Use the loopback demo in [README](../README.md). Show the **test model** label. 
 
 ## 16–19 min • What breaks first at 100,000 fans?
 
-**Q: Is 50 clients proof of 100k?** No. The 594 B observed mean implies 59.4 MB per ball before overhead, every 2.5 s (~190 Mbit/s average). A hypothetical 20–60 KiB/socket takes about 1.9–5.7 GiB. A 4 GiB all-in-one VM may exhaust descriptors or memory first; even if tuned, one event loop sending 100k frames in a burst and TLS egress jeopardize one-second latency. No 100k or RAM measurement is claimed.
+**Q: Is 50 clients proof of 100k?** No. The 598 B observed mean implies 59.8 MB per ball before overhead, every 2.5 s (~191 Mbit/s average). A hypothetical 20–60 KiB/socket takes about 1.9–5.7 GiB. A 4 GiB all-in-one VM may exhaust descriptors or memory first; even if tuned, one event loop sending 100k frames in a burst and TLS egress jeopardize one-second latency. No 100k or RAM measurement is claimed.
 
 **Q: What would I change?** Measure RSS, fd usage, event-loop delay, send backlog, network, PG pool waits and end-to-end percentiles at increasing concurrency. A deploy can trigger 100k replay reads and snapshot queries. Use admission limits, jitter, bounded queues, shared immutable replay pages and staged reconnection. Distribute sockets over workers, pre-serialize shared events and keep a single logical DB writer. Redis wakeups are lossy; SQL replay remains necessary. Precompute ranks if summing all picks becomes expensive.
 
