@@ -1,0 +1,9 @@
+*
+!package*.json
+!src/
+!tsconfig.json
+!vite.config.ts
+!prisma/
+!prisma.config.ts
+!index.html
+!public/

@@ -1,1 +1,16 @@
-{"compilerOptions":{"types":["node","vite/client"],"target":"ES2023","module":"ESNext","moduleResolution":"bundler","jsx":"react-jsx","strict":true,"skipLibCheck":true,"erasableSyntaxOnly":true,"rewriteRelativeImportExtensions":true,"rootDir":"src","outDir":"dist"},"include":["src"]}
+{
+  "compilerOptions": {
+    "types": ["node", "vite/client"],
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "erasableSyntaxOnly": true,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}

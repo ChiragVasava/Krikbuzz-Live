@@ -1,0 +1,17 @@
+name: Match gates
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/setup.mjs
+      - run: docker compose up -d --wait db
+      - run: docker compose exec -T db createdb -U kb krik_test
+      - run: npm run migrate && npm run seed && npm run seed
+      - run: npm run lint && npm run build && npm test && npm run integration
