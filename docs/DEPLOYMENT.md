@@ -1,6 +1,6 @@
 # Release runbook — not authorization
 
-No public target, account, budget, key or domain configured. Keep the demo, .env, prompt, raw logs, screenshots, recordings and personal notes private. No scheduled submissions.
+Repository: [ChiragVasava/Krikbuzz-Live](https://github.com/ChiragVasava/Krikbuzz-Live). No hosting target, budget, key or domain configured. Keep the local demo service, .env, prompt, raw logs, screenshots, recordings and personal notes private. No scheduled submissions.
 
 ## Capacity and budget gate (checked 21 Dec 2026)
 

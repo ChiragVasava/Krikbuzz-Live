@@ -17,7 +17,8 @@
 | G2 | src/ai.ts summarize | All four completed innings in capture DB had exactly three stored highlights. Test selector only. Screenshot leaderboard includes prior summary. |
 | Voice | src/main.tsx voice; npm run browser | Simulated browser SpeechRecognition produced editable text, submitted via Ask and handled refusal. Real microphone permission and recognition not verified. |
 | Push | src/push.ts, public/sw.js | Implemented opt-in, subscription upsert/removal, VAPID, wicket tag, 404/410 cleanup. Full Playwright Chromium registered notification tag ball-999 with zero controlled clients using DevTools push injection (scripts/push-check.mjs). Headless shell returned no notifications. No VAPID or network delivery proof. Supported endpoints limited to allowlisted hosts. |
-| Release | Dockerfile, docs/DEPLOYMENT.md | Compose built and ran locally. No remote, HTTPS/WSS, real-provider spend, paid infrastructure, uptime check or submission. Genuine local work only on 21 Dec; no five-day history claimed. |
+| Release | Dockerfile, docs/DEPLOYMENT.md | Compose built and ran locally. GitHub origin configured. No hosted app, real-provider spend, paid infrastructure, uptime check or submission. No five-day history claimed. |
+| Startup repair | npm run setup:local, npm start, npm run demo | Reinstalled 378 packages, reused the existing Compose databases, migrated, seeded and built. Lint and 7 tests passed. Playwright saw the live score and REST seq advanced 1657→1659 on port 3000 and 641→643 on 3100. Stopped both app processes and checked both ports were free. |
 
 ## Dedicated 50-client gate
 
@@ -37,4 +38,4 @@ During development the test harness incorrectly assumed a random admin delivery 
 
 ## Still needed for public evaluation
 
-Review the code and choose an approved fresh remote, domain, host, region, budget and secret store. Configure Gemini and VAPID privately. Run the smoke, real-device opt-in tests, public contract and load gates, retest after deployment and monitor through the required date. The public competition form and attestations remain with the entrant.
+The selected repository is [ChiragVasava/Krikbuzz-Live](https://github.com/ChiragVasava/Krikbuzz-Live). Review the code and choose an approved domain, host, region, budget and secret store. Configure Gemini and VAPID privately. Run the smoke, real-device opt-in tests, public contract and load gates, retest after deployment and monitor through the required date. The public competition form and attestations remain with the entrant.

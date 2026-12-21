@@ -2,11 +2,36 @@
 
 A five-over cricket match centre. Kochi Tides bat first against Jaipur Blaze. Watch without an account, then pick an over, compare points, chat or ask about the current innings. Fictional players and simulated deliveries, not a sports data feed.
 
-**Local release candidate.** Public repository and HTTPS origin: not published. [Evidence and exceptions](docs/VERIFICATION.md) · [Architecture](ARCHITECTURE.md) · [Operations](docs/DEPLOYMENT.md) · [20-minute walkthrough](docs/WALKTHROUGH.md).
+**Local release candidate.** [GitHub repository](https://github.com/ChiragVasava/Krikbuzz-Live) · HTTPS app not deployed. [Evidence and exceptions](docs/VERIFICATION.md) · [Architecture](ARCHITECTURE.md) · [Operations](docs/DEPLOYMENT.md) · [20-minute walkthrough](docs/WALKTHROUGH.md).
 
 ## Run on Windows PowerShell or Linux
 
-Node 24 LTS, npm 11, Docker with Compose v2 in Linux-container mode. Use npm.cmd/npx.cmd if PowerShell blocks script shims. Execute from the repository root. First setup only:
+Install Node 24 LTS with npm 11 and start Docker Desktop (Linux containers, Compose v2). Use npm.cmd/npx.cmd if PowerShell blocks script shims. For a new checkout only:
+
+```sh
+git clone https://github.com/ChiragVasava/Krikbuzz-Live.git
+cd Krikbuzz-Live
+```
+
+**First run or repair:** from the folder containing [package.json](package.json), stop existing app processes with Ctrl+C, then run these in order:
+
+```sh
+npm run setup:local
+npm run demo
+```
+
+Open **http://127.0.0.1:3100**. Leave this terminal open. For the regular server instead, press Ctrl+C and run **npm start** at the same path. Open **http://127.0.0.1:3000**. Both commands serve the built frontend, API and WebSocket; no separate Vite process is needed.
+
+| Order | Command / entry point | What runs |
+|---|---|---|
+| 1 | [npm run setup:local](scripts/bootstrap.mjs) | Creates .env only if missing, restores dependencies from the lockfile, starts PostgreSQL, migrates and seeds krik, creates missing local databases and builds the UI. Preserves existing databases. No app server is left running. |
+| 2a | [npm run demo](scripts/demo.mjs) | Migrates krik_demo and launches the app with a disposable fan and test model on 3100. Best for an offline-provider walkthrough, not a live AI submission. |
+| 2b | [npm start](src/server.ts) | Alternative to 2a. Regular krik database on PostgreSQL port 55439; HTTP and WS on 3000. Defaults to AI off and fails closed for chat. |
+| 3 | Ctrl+C, then optionally `docker compose stop db` | Stop the selected app, then PostgreSQL if finished. Keeps the volume. |
+
+**Subsequent sessions:** start Docker Desktop, then run `docker compose up -d --wait db` and either `npm run demo` or `npm start`. Run `npm run build` after frontend edits. Use setup:local again after dependency or migration changes. Missing Express or Prisma means the local dependency installation is missing or incomplete, not that the database should be deleted. The generated node_modules and dist directories are intentionally not in Git. If createdb reports “already exists”, reuse that database.
+
+### Manual alternative to setup:local (fresh checkout only)
 
 ```sh
 npm ci
@@ -20,7 +45,7 @@ npm start
 
 Open http://127.0.0.1:3000. For later starts run `docker compose up -d --wait db` then `npm start`. The seed also runs at boot; it won't rewind a match. The setup script exclusively creates an ignored .env with a random database password. Never regenerate it against an existing volume. For a dedicated external PostgreSQL 17 database, supply DATABASE_URL in .env instead of setup/Compose and run the same migration, seed, build and start commands. PORT defaults to 3000. For hot reload, run `npm run dev` alongside the backend; Vite proxies HTTP and WS. Offline shell requires the production build on localhost or HTTPS.
 
-**Hands-on demo without paid calls** (separate loopback-only database, deterministic test model, not for release). After building, create the database once, then run:
+**Manual setup only:** create the demo database once if missing. Skip createdb after setup:local.
 
 ```sh
 docker compose exec -T db createdb -U kb krik_demo
@@ -39,7 +64,7 @@ See [.env.example](.env.example). AI_MODE=off is the default: factual lines, det
 npm run lint
 npm run typecheck
 npm test
-# One-time creation on this project's local Compose database
+# Manual setup only: skip both createdb commands after setup:local
 docker compose exec -T db createdb -U kb krik_test
 docker compose exec -T db createdb -U kb krik_capture
 npx playwright install chromium
