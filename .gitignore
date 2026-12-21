@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.local/
+artifacts/
+*.log
+*.webm
+*.zip
+Krikbuzz-Live-Agent-Prompt.md
+AGENT_PROGRESS.md
+REVIEW_QUEUE.md
+SUBMISSION_DRAFT.md
+test-results/

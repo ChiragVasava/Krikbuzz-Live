@@ -1,0 +1,51 @@
+import {writeFileSync,mkdirSync} from 'node:fs'
+import {execSync} from 'node:child_process'
+import {setTimeout as sleep} from 'node:timers/promises'
+import assert from 'node:assert/strict'
+const base=process.argv[2]||'http://127.0.0.1:3000'
+const get=async path=>(await fetch(base+'/api/'+path,{signal:AbortSignal.timeout(10000)})).json()
+const now=async()=> (await get('matches'))[0].lastSeq
+const probes=[]
+for(let i=0;i<9;i++){const t=Date.now(),{time}=await get('time'),end=Date.now();probes.push({offset:time-(t+end)/2,error:(end-t)/2+1})}
+const {offset,error}=probes.sort((a,b)=>a.error-b.error)[0]
+const clients=Array.from({length:50},(_,id)=>({id,events:[]}))
+function connect(c,since){
+ return new Promise((resolve,reject)=>{
+ const ws=c.ws=new WebSocket(base.replace(/^http/,'ws')+'/ws?matchId=demo&since='+since)
+ ws.onerror=reject
+ ws.onmessage=e=>{const received=Date.now(),b=JSON.parse(e.data)
+ if(b.type==='ready')resolve()
+ if(b.type==='ball')c.events.push({id:c.id,seq:b.seq,time:b.time,received,bytes:Buffer.byteLength(e.data)})}
+ })
+}
+const deadline=setTimeout(()=>{console.error('timeout');process.exit(1)},150000)
+const initial=await now()
+await Promise.all(clients.map(c=>connect(c,initial)))
+const start=await now()
+async function until(n){while(await now()<n)await sleep(400);await sleep(1100)}
+await until(start+30)
+const expected=(await get('matches/demo/balls?since='+start)).balls.slice(0,30)
+assert.deepEqual(expected.map(b=>b.seq),Array.from({length:30},(_,i)=>start+i+1))
+const records=clients.flatMap(c=>c.events.filter(e=>e.seq>start&&e.seq<=start+30))
+const times=records.map(e=>e.received+offset-e.time).sort((a,b)=>a-b)
+const unique=new Set(records.map(e=>e.id+':'+e.seq)).size
+const p=n=>times[Math.ceil(times.length*n/100)-1]
+const report={base,date:new Date(),node:process.version,os:process.platform,commit:execSync('git rev-parse --short HEAD 2> '+(process.platform==='win32'?'NUL':'/dev/null')+' || echo initial').toString().trim(),dirty:!!execSync('git status --porcelain').length,start,unique,missing:1500-unique,duplicate:records.length-unique,outOfOrder:records.filter((e,i)=>i&&records[i-1].id===e.id&&records[i-1].seq>e.seq).length,late:times.filter(t=>t>=1000).length,p50:p(50),p95:p(95),p99:p(99),max:p(100),offset,error,worstGap:Math.max(...expected.slice(1).map((b,i)=>b.time-expected[i].time)),bytes:Math.round(records.reduce((sum,r)=>sum+r.bytes,0)/records.length)}
+console.log(report)
+const subset=clients.slice(0,10)
+for(const c of subset){c.ws.close();c.last=c.events.at(-1)?.seq??initial}
+const cut=await now()
+await until(cut+4)
+await Promise.all(subset.map(c=>connect(c,c.last)))
+const rejoined=await now()
+await until(rejoined+3)
+for(const c of clients)c.ws.close()
+const seqs=(await get('matches/demo/balls?since='+cut)).balls.map(b=>b.seq).filter(n=>n<=rejoined+3)
+for(const c of subset)assert.deepEqual(c.events.filter(e=>e.seq>cut&&e.seq<=rejoined+3).map(e=>e.seq),seqs)
+report.replay={clients:10,missed:rejoined-cut,live:3}
+console.log(report.replay)
+mkdirSync('artifacts',{recursive:true});writeFileSync('artifacts/load.json',JSON.stringify({report,records}))
+clearTimeout(deadline)
+assert.equal(report.missing+report.duplicate+report.outOfOrder+report.late,0)
+assert.ok(report.worstGap<=3000)
+assert.ok(report.max+error<1000,'Clock uncertainty: inconclusive')

@@ -1,0 +1,15 @@
+create table matches(id text primary key,seq integer not null default 0,state jsonb not null,due timestamptz not null default now());
+create table players(team text,slot int,name text unique not null, primary key(team,slot));
+create table fixtures(match text references matches, fixture int, result text, primary key(match,fixture));
+create table innings(match text, fixture int, innings int, score jsonb not null, summary jsonb, primary key(match,innings),foreign key(match,fixture) references fixtures);
+create table balls(match text,seq int,innings int,event jsonb not null,line text,source text,primary key(match,seq), foreign key(match,innings) references innings);
+create index innings_feed on balls(match,innings,seq);
+create index pending_lines on balls(match,seq) where line is null;
+create table users(id serial primary key,email text unique not null,name text not null,hash text not null,role text not null default 'fan');
+create table sessions(digest text primary key,fan int references users,expires timestamptz not null);
+create table picks(match text,fixture int,innings int,over_no int,fan int references users,bucket text not null,points int,total int,void boolean default false,primary key(match,fixture,innings,over_no,fan),foreign key(match) references matches);
+create index personal on picks(fan,match,innings desc,over_no desc);
+create table chat(id serial primary key, match text references matches, fan int references users, body text not null, sent timestamptz default clock_timestamp());
+create index room on chat(match,id desc);
+create table limits(key text primary key,times bigint[] not null);
+create table subscriptions(endpoint text primary key, data jsonb not null);

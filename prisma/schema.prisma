@@ -1,0 +1,11 @@
+datasource db {
+ provider = "postgresql"
+}
+// SQL-first migrations; pg executes the locking queries.
+model Match {
+ id String @id
+ seq Int @default(0)
+ state Json
+ due DateTime @db.Timestamptz
+ @@map("matches")
+}
