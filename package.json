@@ -20,7 +20,8 @@
     "integration": "node --env-file-if-exists=.env scripts/integration.mjs",
     "dev": "vite",
     "pair": "node scripts/pair.mjs",
-    "browser": "node --env-file-if-exists=.env scripts/browser.mjs"
+    "browser": "node --env-file-if-exists=.env scripts/browser.mjs",
+    "demo": "node --env-file=.env scripts/demo.mjs"
   },
   "dependencies": {
     "argon2": "^0.45.3",
