@@ -230,6 +230,48 @@ try {
     Array.from({ length: 7 }, (_, i) => before - 2 + i),
   );
   console.log("forced overlap + lost publication passed");
+  // Model latency stays outside the scoring path. Hold the worker beyond
+  // one normal delivery interval and inspect what was committed meanwhile.
+  const { worker, annotate } = await import("../src/ai.ts");
+  const entered = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  const patches = [];
+  const timer = worker(
+    (event) => patches.push(event),
+    async (ball) => {
+      entered.resolve();
+      await release.promise;
+      return annotate(ball);
+    },
+  );
+  try {
+    await Promise.race([
+      entered.promise,
+      sleep(3000).then(() => {
+        throw Error("worker did not start");
+      }),
+    ]);
+    const prior = await head();
+    await sleep(2550);
+    const next = await advance(false, 4);
+    assert.equal(next.seq, prior + 1);
+    assert.equal(patches.length, 0);
+    release.resolve();
+    for (let i = 0; i < 50 && !patches.some((p) => p.ballSeq === next.seq); i++)
+      await sleep(100);
+    assert.equal(patches.filter((p) => p.ballSeq === next.seq).length, 1);
+    assert.equal(
+      (await db.query("select count(*)::int n from balls where line is null"))
+        .rows[0].n,
+      0,
+    );
+    console.log(
+      "slow commentary did not block scoring; final coverage complete",
+    );
+  } finally {
+    release.resolve();
+    clearInterval(timer);
+  }
 } finally {
   await stop();
   await db.end();

@@ -1,6 +1,7 @@
 import pg from "pg";
 import {
   bowl,
+  sampleOutcome,
   open,
   teams,
   start,
@@ -94,7 +95,7 @@ export async function advance(
       "select *,due<=clock_timestamp() as ready from matches where id='demo' for update",
     );
     if (!force && !m.ready) return;
-    const b = bowl(m.state, m.seq + 1, outcome),
+    const b = bowl(m.state, m.seq + 1, outcome ?? sampleOutcome(), Date.now()),
       s = b.score;
     await c.query(
       "insert into fixtures values ('demo',$1,null) on conflict do nothing",

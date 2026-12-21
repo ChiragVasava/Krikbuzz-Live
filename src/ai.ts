@@ -322,7 +322,7 @@ export async function summarize(b: Ball) {
   };
 }
 // A dedicated session lock elects one worker. Pending rows survive process death.
-export function worker(publish: (event: unknown) => void) {
+export function worker(publish: (event: unknown) => void, render = annotate) {
   let busy = false;
   return setInterval(async () => {
     if (busy) return;
@@ -332,11 +332,11 @@ export function worker(publish: (event: unknown) => void) {
       busy = false;
       return;
     }
+    let ownsLock = false;
     try {
-      if (
-        !(await c.query("select pg_try_advisory_lock(7182) as ok")).rows[0].ok
-      )
-        return;
+      ownsLock = (await c.query("select pg_try_advisory_lock(7182) as ok"))
+        .rows[0].ok;
+      if (!ownsLock) return;
       const pending = await c.query(
         "select event from balls where match='demo' and line is null order by seq limit 4",
       );
@@ -345,7 +345,7 @@ export function worker(publish: (event: unknown) => void) {
         : 0;
       await Promise.all(
         pending.rows.map(async ({ event: b }) => {
-          const patch = await annotate(b);
+          const patch = await render(b);
           if (b.score.ended) {
             const summary = await summarize(b);
             if (
@@ -372,8 +372,13 @@ export function worker(publish: (event: unknown) => void) {
     } catch {
       console.error("Annotation delayed");
     } finally {
-      await c.query("select pg_advisory_unlock(7182)").catch(() => {});
-      c.release();
+      // A failed unlock must never return a locked session to the pool.
+      if (ownsLock) {
+        const unlocked = await c
+          .query("select pg_advisory_unlock(7182) as ok")
+          .catch(() => null);
+        c.release(!unlocked?.rows[0].ok);
+      } else c.release();
       busy = false;
     }
   }, 450);

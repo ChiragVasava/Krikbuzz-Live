@@ -1,0 +1,75 @@
+# Twenty-minute code walkthrough
+
+Use the loopback demo in [README](../README.md). Show the **test model** label. Do not describe it as a live Gemini run. Start the load probe in a second terminal against port 3000 early; it needs about 100 seconds. Read in this order: src/cricket.ts → migration → src/db.ts → src/hub.ts → src/live.ts → src/routes.ts → src/limits.ts → src/ai.ts → src/Score.tsx and src/main.tsx → scripts/integration.mjs → scripts/load.mjs.
+
+## 0–2 min • What did I build?
+
+**Q: What can I do without logging in?** Watch a fictional five-over game, inspect the scorecard and rankings, and ask about this innings. A fan account adds one pick per over and moderated chat. Show the live chips changing. This is a simulator, not licensed cricket data. Explain which parts were AI-assisted and what you tested personally.
+
+**Q: Why not static hosting?** One Node HTTP server in src/server.ts owns Express, ws and timers. The production frontend, API and socket share one origin. Simulation continues with zero tabs. PostgreSQL is the authority, not a browser or Redis.
+
+## 2–5 min • How do I trust the score?
+
+**Q: Where does a ball start?** In src/server.ts, tick calls advance in src/db.ts. The transaction locks demo, checks due time and gives bowl in src/cricket.ts the previous state and seq + 1. The scorer copies state; passing an explicit outcome makes it deterministic. The default sampling and timestamp are not needed to calculate totals. Show the two storage writes (balls and matches), innings upsert, settlement and COMMIT before publication.
+
+**Q: Is 1.5 overs one and a half?** No, eleven legal deliveries. Trace 1, wide, 4, no-ball, dot, 2, wicket, 1: eight events, six legal, eight bat runs plus two extras = 10/1, 1.0, CRR 10.00. Show src/cricket.test.ts. A single swaps strike; at the end of the over they swap again. No-balls and wides affect seq and total but never consume a legal ball.
+
+**Q: Why two identifiers?** A score resets; seq never does. In fixture two, global innings 3 displays as innings 1. A late pick for global innings 1 cannot apply to innings 3.
+
+## 5–9 min • How does a fan get every missed ball before live ones?
+
+**Q: I left at 41. We stored 42–45. Number 46 arrives during replay. What happens?**
+
+1. Show useLive in src/live.ts: the saved public snapshot **includes** lastSeq=41. Reconnect with since=41, not the latest server score.
+2. In src/hub.ts the connection handler puts the socket in peers with pending=[] **before** awaiting head(). Suppose H=45. through(45) asks history for 41 < seq ≤ 45, ascending, at most 256 per read. Each frame is its own JSON ball.
+3. While the read yields, reconcile sees committed 46. It queues it because pending is not null. It may also see 42–45. The drain ignores seq ≤45, fills any gap from SQL and sends 46 once. With no await between the end of the drain and pending=null, JavaScript cannot interleave another publisher there. ready is not a ball. Next comes 47. If 46 had committed before reading H it could instead be part of the initial range; overlap is harmless.
+4. The browser accepts only lastSeq+1 and replaces the absolute score. A gap forces another replay. Text patches use ballSeq and cannot move the cursor. A 250 ms shared database tail heals a missing publication. A dead process loses its sockets; replacement sockets replay from storage.
+5. Open scripts/integration.mjs: the checkpoint callback writes during registration, watermark and drain, then a fourth commit has no wake-up. Contrast with scripts/load.mjs: 50 real sockets, wait for ready, take another cursor, compare 30 new deliveries against persisted history. The ten intentionally disconnected clients are measured separately. Show [results](VERIFICATION.md).
+
+## 9–12 min • Who is allowed to do what?
+
+**Q: Can I add role=admin?** No. register takes its role argument from server code. Authenticated requests hash the opaque bearer and join the unexpired session to users. A missing token gives 401; a signed-in fan simulating gets 403. Open the concurrent requests in scripts/integration.mjs.
+
+**Q: What if my pick races a wide?** Both operations lock the same row. Whichever holds the lock first determines the serialization order. A wide makes events nonzero, so the just-started market closes even at 0.0 overs. The unique key prevents duplicate picks but does not detect late ones. The score transaction computes the bucket from overRuns and updates only null awards. A played partial chase counts; an unplayed next over is void. Show the leaderboard.
+
+**Q: Why can't a user switch replicas to evade moderation?** src/limits.ts locks one database row per room/fan and stores recent attempts. Sixth in ten seconds returns 429 and Retry-After. Chat goes through obvious abuse checks and a validated model decision before INSERT. On outage, return 503, not silent acceptance. The deterministic test provider is not equivalent to real moderation.
+
+## 12–16 min • How do I stop the AI inventing statistics?
+
+**Q: Trace “Who is the top scorer?”** In src/main.tsx submit question → POST /ask in src/routes.ts → field length and IP limit → snapshot in src/db.ts. Its single SQL statement reads match state plus ordered balls for the active fixture as of one database snapshot. In src/ai.ts ask screens unsupported requests. In live mode gemini maps text to the intent schema, e.g. {kind:"top"}. No SQL or answer text comes from the model. In test/off mode classify supplies that intent. answer filters to the current global innings, collects distinct strikers, sums batRuns per striker, then returns **all** players equal to the maximum. Extras stay out. The prefix names team, innings and overs. In the integration fixture Arun Roy has six: 4 + 2, not the team's ten. Ask “Who will win tomorrow?” and show the refusal string in the answer field. The guard doesn't prove perfect intent classification; it stops unsupported data from becoming a new statistic.
+
+**Q: Can commentary delay a ball?** The worker scans pending null lines after commit. annotate only accepts a template with named slots, retries once, then falls back to the factual line. A text patch changes one row, not the scoreboard. summarize chooses three distinct indexes into computed facts, never arbitrary prose. Show src/ai.test.ts for invalid output and timeouts. Disclose real provider verification still pending.
+
+## 16–19 min • What breaks first at 100,000 fans?
+
+**Q: Is 50 clients proof of 100k?** No. The 594 B observed mean implies 59.4 MB per ball before overhead, every 2.5 s (~190 Mbit/s average). A hypothetical 20–60 KiB/socket takes about 1.9–5.7 GiB. A 4 GiB all-in-one VM may exhaust descriptors or memory first; even if tuned, one event loop sending 100k frames in a burst and TLS egress jeopardize one-second latency. No 100k or RAM measurement is claimed.
+
+**Q: What would I change?** Measure RSS, fd usage, event-loop delay, send backlog, network, PG pool waits and end-to-end percentiles at increasing concurrency. A deploy can trigger 100k replay reads and snapshot queries. Use admission limits, jitter, bounded queues, shared immutable replay pages and staged reconnection. Distribute sockets over workers, pre-serialize shared events and keep a single logical DB writer. Redis wakeups are lossy; SQL replay remains necessary. Precompute ranks if summing all picks becomes expensive.
+
+## 19–20 min • What is not proven?
+
+**Q: What would block submission?** No public origin or public repository, no real provider evaluation/approved budget, no verified real-device push or microphone. Review the deployment gates, test public WSS and confirm link durability before any submission. Local evidence is not live evidence.
+
+## Fifteen fast follow-ups
+
+1. **Why PostgreSQL rather than a process variable?** Locks and atomic state survive restarts and multiple nodes.
+2. **Why pg with Prisma?** Versioned SQL deploys via Prisma; direct pg makes row locks and streaming reads explicit.
+3. **What if COMMIT fails?** No normal publication; rollback or reconcile from durable state on ambiguous network failure.
+4. **Can a message change a score?** No. Only ball frames advance sequence.
+5. **Why not order by time?** Clocks can skew and timestamps tie. Sequence orders commits.
+6. **Why a high-water mark?** To bound replay while new data keeps arriving.
+7. **Can a slow viewer stall everyone?** No synchronous wait for each viewer; excessive queued bytes or pending events cause disconnection.
+8. **What if a replay is huge?** Indexed keyset batches; no SQL OFFSET or full array on the server. Long client replays still cost CPU.
+9. **Why not store the token offline?** A persistent public snapshot needs no credential. Session continuity across reload is traded for less exposure.
+10. **Can a fan earn twice after restart?** Unique pick, conditional award and atomic score write prevent it.
+11. **What about ranking ties?** Lower fan id first after equal cumulative points.
+12. **Why not trust structured output alone?** Valid JSON can still lie. Code calculates statistics and fills permitted slots.
+13. **What if chat is duplicated?** The HTTP response and socket event share a database id; the UI merges by id.
+14. **Does Redis guarantee delivery?** No. Reconcile balls; reload side data on recovery.
+15. **What does health mean?** HTTP is responding. Check status age, sequence progress, queue and failures for readiness.
+
+## Three reproducible experiments
+
+- Run `npm test -- src/cricket.test.ts`. Explain why removing the extra runs would make 8/1 instead of 10/1. Point to both assertions.
+- Run `npm run integration` on the reserved database. Describe the row-lock queue and predict the late wide response (409) before reading the result. Compare the seven forced replay sequences.
+- With `npm start` running use `npm run load`. While it runs, open a separate tab, go offline for ten seconds, reload Scorecard and reconnect. Distinguish browser behavior from the independently checked ten-socket replay.

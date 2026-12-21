@@ -1,5 +1,12 @@
 import { test, expect } from "vitest";
 import { start, bowl, award, buckets, open, next } from "./cricket.ts";
+test("a replay has no random, clock or mutation dependency", () => {
+  const original = Object.freeze(start());
+  const ball = bowl(original, 1, 4, 123);
+  expect(ball.time).toBe(123);
+  expect(bowl(original, 1, 4, 123)).toEqual(ball);
+  expect(original).toEqual(start());
+});
 test("eight event reference and strike", () => {
   let s = start();
   const a = ([1, "Wd", 4, "Nb", 0, 2, "W", 1] as const).map((x, i) => {

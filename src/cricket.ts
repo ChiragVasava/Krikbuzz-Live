@@ -62,12 +62,17 @@ const outcomes = [
   "Wd",
   "Nb",
 ] as const;
+export function sampleOutcome() {
+  return outcomes[Math.floor(Math.random() * outcomes.length)];
+}
+
+// Only the caller samples randomness and the clock. Replaying the same
+// inputs always produces the same event without mutating the prior score.
 export function bowl(
   prev: Score,
   seq: number,
-  outcome: (typeof outcomes)[number] = outcomes[
-    Math.floor(Math.random() * outcomes.length)
-  ],
+  outcome: (typeof outcomes)[number],
+  time = 0,
 ) {
   const s = { ...next(prev) };
   const over = Math.floor(s.legalBalls / 6) + 1;
@@ -117,7 +122,7 @@ export function bowl(
   return {
     type: "ball" as const,
     seq,
-    time: Date.now(),
+    time,
     innings: s.innings,
     fixture: s.fixture,
     over,
