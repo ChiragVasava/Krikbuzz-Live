@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 const base = process.argv[2] || "http://127.0.0.1:3000";
 const get = async (path) =>
   (
-    await fetch(base + "/api/" + path, { signal: AbortSignal.timeout(10000) })
+    await fetch(base + "/api/" + path, { signal: AbortSignal.timeout(30000) })
   ).json();
 const now = async () => (await get("matches"))[0].lastSeq;
 const [project] = await get("matches");

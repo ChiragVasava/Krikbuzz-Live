@@ -12,7 +12,10 @@ import {
 } from "./cricket.ts";
 if (!process.env.DATABASE_URL) throw Error("Set DATABASE_URL");
 // A session advisory lock must not cross a transaction-mode pooler.
-const database = new URL(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL);
+const database = new URL(
+  (process.env.VERCEL === "1" && process.env.DATABASE_URL_UNPOOLED) ||
+    process.env.DATABASE_URL,
+);
 if (database.hostname.endsWith(".neon.tech")) {
   database.hostname = database.hostname.replace("-pooler.", ".");
   database.searchParams.set("sslmode", "verify-full");

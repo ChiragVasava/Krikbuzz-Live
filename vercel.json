@@ -4,6 +4,14 @@
   "regions": ["iad1"],
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
+  "daemons": {
+    "simulator": {
+      "root": ".",
+      "entrypoint": "Dockerfile.simulator",
+      "instances": { "iad1": 1 },
+      "resources": { "requests": { "memory": "1Gi" } }
+    }
+  },
   "functions": {
     "api/server.mjs": {
       "maxDuration": 300,

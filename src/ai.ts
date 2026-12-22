@@ -322,7 +322,11 @@ export async function summarize(b: Ball) {
   };
 }
 // A dedicated session lock elects one worker. Pending rows survive process death.
-export function worker(publish: (event: unknown) => void, render = annotate) {
+export function worker(
+  publish: (event: unknown) => void,
+  render = annotate,
+  interval = 450,
+) {
   let busy = false;
   return setInterval(async () => {
     if (busy) return;
@@ -381,7 +385,7 @@ export function worker(publish: (event: unknown) => void, render = annotate) {
       } else c.release();
       busy = false;
     }
-  }, 450);
+  }, interval);
 }
 export async function smoke() {
   if (mode !== "live")

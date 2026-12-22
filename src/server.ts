@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { advance, db, head, history, snapshot, seed } from "./db.ts";
 import { cursor, hub } from "./hub.ts";
-const hosted = process.env.VERCEL === "1" && !process.env.KRIK_WORKER;
+const hosted = process.env.VERCEL === "1";
 if (!hosted) await seed();
 const app = express(),
   server = createServer(app),
@@ -82,27 +82,23 @@ app.use(express.static("dist"));
 const errors: express.ErrorRequestHandler = (err, req, res, _next) => {
   if (res.headersSent) return res.destroy();
   if (err instanceof ZodError)
-    return res
-      .status(400)
-      .json({
-        error:
-          "Check your input. Use a valid email and at least 8 password characters for accounts.",
-      });
+    return res.status(400).json({
+      error:
+        "Check your input. Use a valid email and at least 8 password characters for accounts.",
+    });
   if (err.code === "23505")
     return res
       .status(409)
       .json({ error: "Already registered or pick already locked." });
   if (err.retry) res.set("Retry-After", String(err.retry));
   const status = err.status || 500;
-  res
-    .status(status)
-    .json({
-      error: err.type
-        ? "Invalid JSON request"
-        : status === 500
-          ? "Temporarily unavailable"
-          : err.message,
-    });
+  res.status(status).json({
+    error: err.type
+      ? "Invalid JSON request"
+      : status === 500
+        ? "Temporarily unavailable"
+        : err.message,
+  });
 };
 app.use(errors);
 let ticking = false;
@@ -118,16 +114,17 @@ const timer = setInterval(async () => {
   }
 }, 75);
 export default server;
-if (!hosted) server.listen(
-  z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(65535)
-    .parse(process.env.PORT || 3000),
-  mode === "test" ? "127.0.0.1" : "0.0.0.0",
-  () => console.log("Krikbuzz ready"),
-);
+if (!hosted)
+  server.listen(
+    z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(65535)
+      .parse(process.env.PORT || 3000),
+    mode === "test" ? "127.0.0.1" : "0.0.0.0",
+    () => console.log("Krikbuzz ready"),
+  );
 for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, () => {
     clearInterval(timer);
