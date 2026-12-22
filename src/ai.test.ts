@@ -10,8 +10,31 @@ vi.mock("./limits.ts", () => ({
 vi.stubEnv("AI_MODE", "live");
 vi.stubEnv("GEMINI_KEY", "dummy");
 vi.stubEnv("AI_TIMEOUT", "80");
-const { moderate, annotate, ask, refusal } = await import("./ai.ts");
+const { moderate, annotate, ask, refusal, modelAccess } =
+  await import("./ai.ts");
 afterEach(() => vi.unstubAllGlobals());
+test("deployment preflight only reads metadata and redacts errors", async () => {
+  const read = vi.fn(async () =>
+    Response.json({
+      supportedGenerationMethods: ["generateContent"],
+    }),
+  );
+  vi.stubGlobal("fetch", read);
+  expect(await modelAccess()).toBe("metadata OK");
+  expect(read).toHaveBeenCalledWith(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite",
+    expect.objectContaining({ headers: { "x-goog-api-key": "dummy" } }),
+  );
+  vi.stubGlobal(
+    "fetch",
+    async () => new Response("sensitive", { status: 403 }),
+  );
+  expect(await modelAccess()).toBe("HTTP 403");
+  vi.stubGlobal("fetch", async () => {
+    throw Error("sensitive");
+  });
+  expect(await modelAccess()).toBe("metadata unavailable");
+});
 function fake(payload: unknown) {
   vi.stubGlobal("fetch", async () =>
     Response.json({

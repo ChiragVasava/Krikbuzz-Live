@@ -96,14 +96,8 @@ header button:last-child {
   float: right;
 }
 main {
-  padding-bottom: 60px;
-}
-.sticky {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: #f2f5f8;
   padding-top: 20px;
+  padding-bottom: 60px;
 }
 .hero {
   background:
@@ -456,7 +450,7 @@ footer {
     padding: 6px 10px;
     font-size: 12px;
   }
-  .sticky {
+  main {
     padding-top: 10px;
   }
   .hero {
@@ -548,10 +542,5 @@ footer {
   .choices,
   form {
     padding: 0 14px;
-  }
-}
-@media (max-height: 650px) {
-  .sticky {
-    position: static;
   }
 }

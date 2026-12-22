@@ -1,4 +1,4 @@
-const version = "kb-v1";
+const version = "kb-v2";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -13,7 +13,9 @@ self.addEventListener("install", (e) =>
     })(),
   ),
 );
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) =>
+  e.waitUntil(Promise.all([caches.delete("kb-v1"), self.clients.claim()])),
+);
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (

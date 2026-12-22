@@ -178,10 +178,8 @@ function App() {
             {error || notice} ×
           </button>
         )}
-        <div className="sticky">
-          <Scoreboard m={m} status={status} />
-          <nav className="mobile">{nav(0, 5)}</nav>
-        </div>
+        <Scoreboard m={m} status={status} />
+        <nav className="mobile">{nav(0, 5)}</nav>
         <div className="columns">
           <section className={tab > 1 ? "hide" : ""}>
             <nav className="desktop">{nav(0, 2)}</nav>

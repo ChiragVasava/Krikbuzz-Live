@@ -5,6 +5,8 @@ import { local } from "./local.mjs";
 const { start, stop, store, base } = await local("capture", 3222);
 const browser = await chromium.launch();
 try {
+  // Give every viewport enough real feed rows to scroll past the scoreboard.
+  for (let i = 0; i < 12; i++) await store.advance(true, 1);
   await start();
   const context = await browser.newContext({
     viewport: { width: 360, height: 800 },
@@ -14,6 +16,32 @@ try {
   p.setDefaultTimeout(10000);
   await p.goto(base);
   await p.locator(".on").waitFor();
+  for (const [width, height] of [
+    [1517, 687],
+    [1365, 618],
+    [1440, 900],
+    [768, 1024],
+    [390, 844],
+    [360, 800],
+  ]) {
+    await p.setViewportSize({ width, height });
+    const layout = await p.locator(".hero").evaluate((hero) => {
+      window.scrollTo(0, 0);
+      const original = hero.getBoundingClientRect().top;
+      window.scrollBy(0, 560);
+      const rect = hero.getBoundingClientRect();
+      return {
+        moved: Math.abs(rect.top + window.scrollY - original),
+        bottom: rect.bottom,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    assert.ok(layout.moved < 1, `Scoreboard followed the scroll at ${width}px`);
+    assert.ok(layout.bottom < 0, `Scoreboard covered the feed at ${width}px`);
+    assert.equal(layout.overflow, false);
+  }
+  await p.evaluate(() => window.scrollTo(0, 0));
+  console.log("Scoreboard scroll passed at six viewport sizes");
   await button("Chat").click();
   const input = p.getByLabel("Message", { exact: true });
   await input.fill("Kochi!");
