@@ -39,6 +39,13 @@ function connect(c, since) {
       base.replace(/^http/, "ws") + "/ws?matchId=demo&since=" + since,
     ));
     ws.onerror = () => reject(Error("Socket failed: " + c.id));
+    ws.onclose = (event) => {
+      const last = c.events.at(-1)?.seq ?? since;
+      reject(Error(`Socket ${c.id} closed before ready: ${event.code}`));
+      if (!c.closing)
+        console.warn("Unexpected close", c.id, event.code, "after", last);
+    };
+    c.closing = false;
     ws.onmessage = (e) => {
       const received = Date.now(),
         b = JSON.parse(e.data);
@@ -66,8 +73,10 @@ console.log("50 sockets ready, starting after", start);
 async function until(n) {
   // Use connected viewers as a progress signal, not as the expected event set.
   // REST history below remains the independent source of truth.
-  while (!clients.some((c) => (c.events.at(-1)?.seq ?? 0) >= n))
+  while (!clients.some((c) => (c.events.at(-1)?.seq ?? 0) >= n)) {
+    assert.ok(clients.some((c) => c.ws.readyState === 1), "All sockets closed");
     await sleep(100);
+  }
   await sleep(1100);
 }
 await until(start + 30);
@@ -124,6 +133,7 @@ const report = {
 console.log(report);
 const subset = clients.slice(0, 10);
 for (const c of subset) {
+  c.closing = true;
   c.ws.close();
   c.last = c.events.at(-1)?.seq ?? initial;
 }
@@ -132,7 +142,10 @@ await until(cut + 4);
 await Promise.all(subset.map((c) => connect(c, c.last)));
 const rejoined = await now();
 await until(rejoined + 3);
-for (const c of clients) c.ws.close();
+for (const c of clients) {
+  c.closing = true;
+  c.ws.close();
+}
 const seqs = (await get("matches/demo/balls?since=" + cut)).balls
   .map((b) => b.seq)
   .filter((n) => n <= rejoined + 3);

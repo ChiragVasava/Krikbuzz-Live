@@ -16,7 +16,9 @@ flowchart LR
  A -->|wicket| Push[Browser push service]
 ```
 
-The worker is a timer in each server, not an independent service. Single-host mode needs no Redis. Vite builds static assets served on the same origin. Prisma CLI applies [SQL migrations](prisma/migrations/001_core/migration.sql); pg owns runtime transactions, not Prisma Client. The SQL is authoritative; the minimal Prisma schema is not a full reflection. Do not use db push or infer destructive schema changes from it.
+In local and Compose modes the worker is a timer in each server. Single-host mode needs no Redis. Vite builds static assets served on the same origin. Prisma CLI applies [SQL migrations](prisma/migrations/001_core/migration.sql); pg owns runtime transactions, not Prisma Client. The SQL is authoritative; the minimal Prisma schema is not a full reflection. Do not use db push or infer destructive schema changes from it.
+
+**Vercel differs from the diagram.** The [function](api/server.mjs) hosts Express and native WebSockets, while the [daemon](src/simulator.ts) runs the clock and the commentary worker even without HTTP traffic. Both share direct Neon connections. Functions can freeze, so idle functions do not run scoring transactions. A connected viewer can trigger the same locked due-time check after 2.7 seconds of silence. Transactions use a 2 s lock timeout and 3 s idle-in-transaction timeout. The fallback cannot replace the daemon for no-viewer simulation or annotation. PostgreSQL LISTEN/NOTIFY replaces Redis for transient chat and annotation updates here; durable replay still reads the ball table. Reconnect refreshes side data.
 
 ## Cricket, identity and concurrency
 

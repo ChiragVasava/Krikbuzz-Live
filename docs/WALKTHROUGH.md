@@ -10,7 +10,9 @@ Use the loopback demo in [README](../README.md). Show the **test model** label. 
 
 ## 2–5 min • How do I trust the score?
 
-**Q: Where does a ball start?** In src/server.ts, tick calls advance in src/db.ts. The transaction locks demo, checks due time and gives bowl in src/cricket.ts the previous state, seq + 1, sampled outcome and event timestamp. The scorer copies state; the caller supplies randomness and time. Replaying identical inputs reproduces the entire event. Show the two storage writes (balls and matches), innings upsert, settlement and COMMIT before publication.
+**Q: Where does a ball start?** Locally, tick in src/server.ts calls advance in src/db.ts. On Vercel, src/simulator.ts is a separate daemon that calls the same function. The transaction locks demo, checks due time and gives bowl in src/cricket.ts the previous state, seq + 1, sampled outcome and event timestamp. The scorer copies state; the caller supplies randomness and time. Replaying identical inputs reproduces the entire event. Show the two storage writes (balls and matches), innings upsert, settlement and COMMIT before publication.
+
+**Q: What actually broke in production?** An HTTP function could freeze between taking the row lock and releasing it. Health stayed green but seq stopped at 64. PostgreSQL showed one idle transaction and eight waiting ticks. We moved routine work out of the function, bounded lock waits and idle transactions, then closed only the abandoned pre-write sessions. The very next seq was 65. Monitor progress, not just uptime.
 
 **Q: Is 1.5 overs one and a half?** No, eleven legal deliveries. Trace 1, wide, 4, no-ball, dot, 2, wicket, 1: eight events, six legal, eight bat runs plus two extras = 10/1, 1.0, CRR 10.00. Show src/cricket.test.ts. A single swaps strike; at the end of the over they swap again. No-balls and wides affect seq and total but never consume a legal ball.
 
@@ -48,7 +50,7 @@ Use the loopback demo in [README](../README.md). Show the **test model** label. 
 
 ## 19–20 min • What is not proven?
 
-**Q: What would block submission?** No public origin or public repository, no real provider evaluation/approved budget, no verified real-device push or microphone. Review the deployment gates, test public WSS and confirm link durability before any submission. Local evidence is not live evidence.
+**Q: What is still missing?** The public site and repository exist. The current release has no live model evaluation, no approved capacity for all of January, and no verified real-device push or microphone. Explain that offline score caching is not an offline backend. Local test-model evidence is not live evidence.
 
 ## Fifteen fast follow-ups
 

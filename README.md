@@ -2,7 +2,9 @@
 
 A five-over cricket match centre. Kochi Tides bat first against Jaipur Blaze. Watch without an account, then pick an over, compare points, chat or ask about the current innings. Fictional players and simulated deliveries, not a sports data feed.
 
-**Local release candidate.** [GitHub repository](https://github.com/ChiragVasava/Krikbuzz-Live) · HTTPS app not deployed. [Evidence and exceptions](docs/VERIFICATION.md) · [Architecture](ARCHITECTURE.md) · [Operations](docs/DEPLOYMENT.md) · [20-minute walkthrough](docs/WALKTHROUGH.md).
+**[Open Krikbuzz Live](https://krikbuzz-live-jade.vercel.app)** · [GitHub](https://github.com/ChiragVasava/Krikbuzz-Live) · [Evidence and exceptions](docs/VERIFICATION.md) · [Architecture](ARCHITECTURE.md) · [Operations](docs/DEPLOYMENT.md) · [20-minute walkthrough](docs/WALKTHROUGH.md).
+
+The public build uses Vercel and Neon PostgreSQL. Try it in a private window: watch the feed, ask “Who is the top scorer?”, then sign up with a unique password to predict the next over. The hosted app is in **data mode**: answers, commentary and summaries use match facts, not a live language model. Chat is read-only without moderation. The free infrastructure has monthly limits; see the runbook.
 
 ## Run on Windows PowerShell or Linux
 
@@ -108,6 +110,6 @@ Matches is an array with id, teams, score, open (nullable), lastSeq, updated and
 
 ## Status and AI disclosure
 
-M1–M4 local auth, scoring, replay and predictions; M5 chat and M6 grounded pipelines verified with test doubles only; M7 responsive views and offline reload locally exercised. G1 Compose failover locally tested; G2 three highlights tested without live generation. Voice uses editable browser speech input (mocked in tests); actual microphone and Web Push delivery unverified. No hosted claims. See verification for limitations.
+M1–M4 local auth, scoring, replay and predictions; M5 chat and M6 model pipelines verified with test doubles only; M7 responsive views and offline reload locally exercised. G1 Compose failover locally tested; G2 three highlights tested without live generation. Voice uses editable browser speech input (mocked in tests); actual microphone and Web Push delivery unverified. See verification for separate hosted results.
 
 OpenAI Codex assisted with architecture, implementation, generated tests, debugging, interface inspection, evidence and documentation. Runtime AI is separate: Gemini chooses constrained wording, maps questions, moderates chat and selects highlights. No Gemini calls were made during development. Test answers are not provider evidence. Review the code before presenting it.

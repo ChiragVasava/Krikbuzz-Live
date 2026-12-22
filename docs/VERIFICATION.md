@@ -1,6 +1,16 @@
+# Hosted verification - 22 December 2026
+
+[Public app](https://krikbuzz-live-jade.vercel.app) | [source](https://github.com/ChiragVasava/Krikbuzz-Live). Production Vercel with Neon PostgreSQL, data mode. This is a point-in-time test, not an uptime guarantee.
+
+- Public health, status, match snapshot, history and native WSS worked without login. Hosted signup/login returned a fan, simulate was forbidden (403), one next-over pick succeeded, duplicate returned 409 and the test fan appeared with 3 points. Guest top scorer and weather refusal worked. Normal chat returned 503 without moderation, obvious abuse 422. Three-line fallback summary retrieved. No live Gemini or Web Push proof.
+- An early deployment stalled at seq 64. Diagnosis: one frozen scoring transaction and eight blocked pre-write sessions. After separating the simulator, bounding locks and releasing those old sessions, PostgreSQL recorded 65-104 with maximum gap 2,479 ms. No score reset. A standalone socket received 162-198 across 89 seconds. Commentary and leaderboard side events observed.
+- Hosted gate: `npm run load -- https://krikbuzz-live-jade.vercel.app` from Windows, Node 24.15.0. Deployed 0c038cc, local documentation and diagnostic changes in the test harness. 2026-12-22T17:48:14Z, seq **188-217**, 50 x 30 = **1,500 unique**. Missing, duplicates, out of order and >=1 s: **0 each**. Delay p50/95/99/max **256 / 368 / 382 / 395 ms**. Best clock offset -525 +/-105 ms. Worst gap 2,478 ms; mean payload 608 bytes. Ten clients then replayed four missed plus three live each, in order. Earlier hosted attempts timed out or lost transport; these numbers describe the completed run only. Private evidence: artifacts/hosted-load.json.
+- Fresh Playwright Chromium context 390x844: 80 to 82, offline reload retained 82, Live restored, no page errors. See private hosted-live.png and hosted-offline.png. Separate 33.52 s Playwright guest walkthrough (hosted-guest.webm) recorded the live UI, scorecard, prediction view, Ask and offline recovery. Duration and sampled frames checked.
+- Remaining: model access, real-device verification and enough January capacity. See [operations](DEPLOYMENT.md).
+
 # Local verification — 21 December 2026
 
-**No public pass recorded.** Windows x64, Node 24.15.0, npm 11.12.1, Docker Desktop Linux containers, PostgreSQL 17.12, Redis 7.4, Playwright 1.66 Chromium, FFmpeg. Final scoring and load baseline 90e8048. Browser captures and pair profile also tested at 6d63b2c before the pure scoring refactor. Earlier pair and browser iterations ran from a working tree; the final single-process load run was clean. Local timestamps are not a hosted uptime guarantee.
+Windows x64, Node 24.15.0, npm 11.12.1, Docker Desktop Linux containers, PostgreSQL 17.12, Redis 7.4, Playwright 1.66 Chromium, FFmpeg. Final scoring and load baseline 90e8048. Browser captures and pair profile also tested at 6d63b2c before the pure scoring refactor. Earlier pair and browser iterations ran from a working tree; the final single-process load run was clean. Local timestamps are not a hosted uptime guarantee.
 
 | Requirement | Source / reproduction | Observed result and scope |
 |---|---|---|
@@ -22,7 +32,7 @@
 
 ## Dedicated 50-client gate
 
-Command: `npm run load -- http://127.0.0.1:3000`. Source: ignored artifacts/load.json, 2026-12-21T07:41:16.658Z, 90e8048, dirty=false. Actual native clients wait for ready, then use a second snapshot cursor. History, not the union of socket observations, supplies the expected set. Clock offset from best of nine midpoint probes: 0 ms ±2 ms. Delay = receive + offset − event creation (includes DB commit).
+Command: `npm run load -- http://127.0.0.1:3000`. Source: ignored artifacts/pre-hosted-load.json, 2026-12-21T07:41:16.658Z, 90e8048, dirty=false. Actual native clients wait for ready, then use a second snapshot cursor. History, not the union of socket observations, supplies the expected set. Clock offset from best of nine midpoint probes: 0 ms ±2 ms. Delay = receive + offset − event creation (includes DB commit).
 
 | Window | Unique | Missing / duplicate / out of order / ≥1 s | p50 / p95 / p99 / max | Worst gap | Mean ball |
 |---|---:|---:|---:|---:|---:|
@@ -35,7 +45,3 @@ Separate phase: 10 clients each missed 4 deliveries then received those 4 plus 3
 Ignored artifacts/screenshots/: narrow.png (360×800), mobile.png (390×844), tablet.png (768×1024), desktop.png (1440×900), leaderboard.png, chat.png, answer.png, refusal.png and offline.png. artifacts/demo/krikbuzz-live.webm: 68.0 seconds, 1280×850, labelled local test model. FFprobe duration, FFmpeg decoded frames and Chromium playback checked. Do not publish raw recording inputs.
 
 During development the test harness incorrectly assumed a random admin delivery was legal. Stored no-ball at seq 9 left 1.5 instead of 2.0 before the wide. The race now waits for legalBalls=12. Other fixes included the web-push ESM import, WS ping overload, hidden duplicate dialog error, speech error ordering and scrolling the recording to reveal rankings. The dependency override updates a transitive effect advisory. Review and rerun npm audit when updating Prisma.
-
-## Still needed for public evaluation
-
-The selected repository is [ChiragVasava/Krikbuzz-Live](https://github.com/ChiragVasava/Krikbuzz-Live). Review the code and choose an approved domain, host, region, budget and secret store. Configure Gemini and VAPID privately. Run the smoke, real-device opt-in tests, public contract and load gates, retest after deployment and monitor through the required date. The public competition form and attestations remain with the entrant.
