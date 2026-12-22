@@ -95,6 +95,49 @@ try {
   console.log(
     "invalid login, context, moderation, cooldown and simulated speech success/refusal passed",
   );
+  // Freeze the first socket after ready, including its close handshake.
+  // A replacement must recover from the saved cursor without waiting for close.
+  const stalled = await browser.newPage();
+  await stalled.addInitScript(() => {
+    const Native = WebSocket;
+    window.attempts = [];
+    window.WebSocket = class extends Native {
+      constructor(url) {
+        super(url);
+        window.attempts.push(Number(new URL(url).searchParams.get("since")));
+        if (window.attempts.length !== 1) return;
+        let frozen = false;
+        this.addEventListener("message", (event) => {
+          if (frozen) event.stopImmediatePropagation();
+          else if (JSON.parse(event.data).type === "ready") {
+            frozen = true;
+            window.frozenAt = JSON.parse(event.data).seq;
+          }
+        });
+        this.close = () => {};
+      }
+    };
+  });
+  await stalled.goto(base);
+  await stalled.locator(".on").waitFor();
+  await stalled.waitForFunction(
+    () =>
+      window.attempts.length > 1 &&
+      JSON.parse(localStorage.getItem("krik.public.v1")).lastSeq >
+        window.frozenAt &&
+      document.querySelector(".badge.on"),
+    null,
+    { timeout: 12000 },
+  );
+  const { attempts, frozenAt } = await stalled.evaluate(() => ({
+    attempts: window.attempts,
+    frozenAt: window.frozenAt,
+  }));
+  assert.deepEqual(attempts.slice(1), [frozenAt]);
+  console.log(
+    "Stalled socket recovered without a close event at cursor",
+    frozenAt,
+  );
 } finally {
   await browser.close();
   await stop();

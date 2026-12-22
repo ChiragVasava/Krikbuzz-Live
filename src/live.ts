@@ -66,11 +66,12 @@ export function useLive(fan?: Fan) {
     );
   useEffect(() => {
     let current = cached(),
-      ws: WebSocket,
+      ws: WebSocket | undefined,
       closed = false,
       tries = 0,
       timer: number,
-      ready = false;
+      ready = false,
+      lastActivity = 0;
     function save(m: Snapshot) {
       current = m;
       set(m);
@@ -83,14 +84,20 @@ export function useLive(fan?: Fan) {
     function retry() {
       if (closed) return;
       ready = false;
+      // A broken network can delay the browser's close event for many seconds.
+      // Detach the old socket so late messages cannot affect its replacement.
+      const previous = ws;
+      ws = undefined;
+      previous?.close();
       state(navigator.onLine ? "Catching up" : "Offline");
       clearTimeout(timer);
+      if (!navigator.onLine) return;
       timer = window.setTimeout(
         connect,
         Math.min(8000, 500 * 2 ** tries++) + Math.random() * 300,
       );
     }
-    async function sync() {
+    async function sync(sock: WebSocket) {
       const [a, b, c, d, [m]] = await Promise.all([
         api(room + "/chat"),
         api(room + "/leaderboard"),
@@ -98,7 +105,7 @@ export function useLive(fan?: Fan) {
         api("/status"),
         api("/matches"),
       ]);
-      if (closed) return;
+      if (closed || sock !== ws) return;
       add(a);
       board(b);
       recap(c);
@@ -121,6 +128,7 @@ export function useLive(fan?: Fan) {
             "/ws?matchId=demo&since=" +
             current!.lastSeq,
         ));
+        lastActivity = Date.now();
         sock.onclose = (e) => {
           if (sock !== ws) return;
           if (e.code === 1008) current = undefined;
@@ -132,7 +140,8 @@ export function useLive(fan?: Fan) {
           if (msg.type === "ball") {
             const b: Ball = msg;
             if (b.seq <= current.lastSeq) return;
-            if (b.seq !== current.lastSeq + 1) return sock.close();
+            if (b.seq !== current.lastSeq + 1) return retry();
+            lastActivity = Date.now();
             save({
               ...current,
               open: b.open,
@@ -149,10 +158,13 @@ export function useLive(fan?: Fan) {
               if (b.complete || b.score.ended) refresh();
             }
           } else if (msg.type === "ready") {
+            lastActivity = Date.now();
             ready = true;
             tries = 0;
             state(Date.now() - current.updated < 6500 ? "Live" : "Catching up");
-            sync().catch(() => sock.close());
+            sync(sock).catch(() => {
+              if (sock === ws) retry();
+            });
           } else if (msg.type === "chat") add([msg.msg]);
           else if (msg.type === "leaderboard") board(msg.rows);
           else if (msg.type === "summary") recap(msg.summary);
@@ -170,22 +182,18 @@ export function useLive(fan?: Fan) {
         retry();
       }
     }
-    const offline = () => {
-      state("Offline");
-      ws?.close();
-    };
+    const offline = () => retry();
     const online = () => {
       clearTimeout(timer);
       ws?.close();
+      ready = false;
       void connect();
     };
     window.addEventListener("offline", offline);
     window.addEventListener("online", online);
     const watch = setInterval(() => {
-      if (ready && current && Date.now() - current.updated > 6500) {
-        state("Catching up");
-        ws.close();
-      }
+      // Use local receipt time, not the difference between two device clocks.
+      if (ws && Date.now() - lastActivity > (ready ? 6500 : 12000)) retry();
     }, 1000);
     void connect();
     return () => {
