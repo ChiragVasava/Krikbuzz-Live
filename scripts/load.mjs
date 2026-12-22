@@ -3,10 +3,23 @@ import { execSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 const base = process.argv[2] || "http://127.0.0.1:3000";
-const get = async (path) =>
-  (
-    await fetch(base + "/api/" + path, { signal: AbortSignal.timeout(30000) })
-  ).json();
+// Retry transport failures on read-only control requests only. Never replace
+// a measured socket or discard a delayed delivery from the sample.
+async function get(path) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(base + "/api/" + path, {
+        signal: AbortSignal.timeout(12000),
+      });
+      assert.equal(response.status, 200, path);
+      return await response.json();
+    } catch (err) {
+      if (attempt === 3 || err instanceof assert.AssertionError) throw err;
+      console.warn("Retry GET", path, err.cause?.code || err.name);
+      await sleep(500);
+    }
+  }
+}
 const now = async () => (await get("matches"))[0].lastSeq;
 const [project] = await get("matches");
 assert.equal(project.id, "demo");
@@ -25,7 +38,7 @@ function connect(c, since) {
     const ws = (c.ws = new WebSocket(
       base.replace(/^http/, "ws") + "/ws?matchId=demo&since=" + since,
     ));
-    ws.onerror = reject;
+    ws.onerror = () => reject(Error("Socket failed: " + c.id));
     ws.onmessage = (e) => {
       const received = Date.now(),
         b = JSON.parse(e.data);
@@ -44,12 +57,17 @@ function connect(c, since) {
 const deadline = setTimeout(() => {
   console.error("timeout");
   process.exit(1);
-}, 150000);
+}, 210000);
 const initial = await now();
-await Promise.all(clients.map((c) => connect(c, initial)));
+for (let i = 0; i < clients.length; i += 10)
+  await Promise.all(clients.slice(i, i + 10).map((c) => connect(c, initial)));
 const start = await now();
+console.log("50 sockets ready, starting after", start);
 async function until(n) {
-  while ((await now()) < n) await sleep(400);
+  // Use connected viewers as a progress signal, not as the expected event set.
+  // REST history below remains the independent source of truth.
+  while (!clients.some((c) => (c.events.at(-1)?.seq ?? 0) >= n))
+    await sleep(100);
   await sleep(1100);
 }
 await until(start + 30);

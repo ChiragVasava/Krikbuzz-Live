@@ -286,7 +286,9 @@ function App() {
                       el.scrollHeight - el.scrollTop - el.clientHeight < 32;
                   }}
                 >
-                  {!chat.length && (
+                  {info?.mode === 'off' ? (
+                    <p>Chat is read-only while moderation is offline. You can still ask about the match or make a prediction.</p>
+                  ) : !chat.length && (
                     <p>No messages yet. Start the conversation.</p>
                   )}
                   {chat.map((x) => (
@@ -310,13 +312,14 @@ function App() {
                 >
                   <input
                     aria-label="Message"
-                    placeholder="Join the conversation"
+                    disabled={info?.mode === 'off'}
+                    placeholder={info?.mode === 'off' ? 'Chat paused' : 'Join the conversation'}
                     required
                     value={message}
                     maxLength={280}
                     onChange={(e) => write(e.target.value)}
                   />
-                  <button aria-label="Send message" disabled={locked}>
+                  <button aria-label="Send message" disabled={locked || info?.mode === 'off'}>
                     <Send size={18} />
                   </button>
                 </form>

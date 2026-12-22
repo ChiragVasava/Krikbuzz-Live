@@ -21,6 +21,7 @@ export async function hub(
     { seq: number; pending: Ball[] | null; alive: boolean }
   >();
   let delivered = await head(),
+    lastDelivery = Date.now(),
     busy = false;
   function send(ws: WebSocket, data: string) {
     if (ws.bufferedAmount > 1024 * 1024) return ws.terminate();
@@ -46,6 +47,7 @@ export async function hub(
           } else if (b.seq > p.seq) ws.close(1013);
         }
         delivered = b.seq;
+        lastDelivery = b.time;
         if (b.complete || b.score.ended)
           broadcast({ type: "leaderboard", rows: await board() });
       }
@@ -103,7 +105,9 @@ export async function hub(
       ws.close(1008);
     }
   });
-  const poll = setInterval(reconcile, 250);
+  const poll = setInterval(() => {
+    if (peers.size) void reconcile();
+  }, 250);
   const heartbeat = setInterval(() => {
     for (const [ws, p] of peers) {
       if (!p.alive) ws.terminate();
@@ -114,6 +118,8 @@ export async function hub(
     }
   }, 15000);
   return {
+    hasViewers: () => peers.size > 0,
+    sinceDelivery: () => Date.now() - lastDelivery,
     broadcast,
     reconcile,
     close() {

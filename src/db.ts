@@ -26,10 +26,54 @@ export const db = new pg.Pool({
   connectionTimeoutMillis: 10000,
 });
 db.on("error", () => console.error("Database connection lost"));
+// Only ancillary events travel here. The durable ball stream always uses
+// history(), so a dropped notification can never create a scoring gap.
+export async function sendUpdate(message: unknown) {
+  await db.query("select pg_notify('krik_updates', $1)", [
+    JSON.stringify(message),
+  ]);
+}
+export function listenForUpdates(receive: (message: unknown) => void) {
+  let stopped = false;
+  let client: pg.Client;
+  let retry: NodeJS.Timeout;
+  function connect() {
+    client = new pg.Client({
+      connectionString: database.href,
+      connectionTimeoutMillis: 10000,
+    });
+    client.on("notification", ({ payload }) => {
+      if (payload) {
+        try {
+          receive(JSON.parse(payload));
+        } catch {
+          console.error("Invalid match update");
+        }
+      }
+    });
+    client.on("error", () => console.error("Update connection lost"));
+    client.once("end", () => {
+      if (!stopped) retry = setTimeout(connect, 3000);
+    });
+    void client
+      .connect()
+      .then(() => client.query("listen krik_updates"))
+      .catch(() => client.end());
+  }
+  connect();
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+    void client.end();
+  };
+}
 export async function transaction<T>(work: (c: pg.PoolClient) => Promise<T>) {
   const c = await db.connect();
   try {
-    await c.query("BEGIN");
+    // A suspended function must not leave a match row locked indefinitely.
+    await c.query(
+      "BEGIN; SET LOCAL idle_in_transaction_session_timeout = '3s'; SET LOCAL lock_timeout = '2s'",
+    );
     const result = await work(c);
     await c.query("COMMIT");
     return result;

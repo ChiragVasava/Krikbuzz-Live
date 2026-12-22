@@ -1,7 +1,7 @@
 // Vercel function instances can freeze between requests. The daemon has
 // no HTTP listener and shares the same transactional due check as the API.
 import { setTimeout as sleep } from "node:timers/promises";
-import { advance, db } from "./db.ts";
+import { advance, db, sendUpdate } from "./db.ts";
 import { worker } from "./ai.ts";
 import { notify } from "./push.ts";
 
@@ -11,7 +11,13 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
     stopping = true;
   });
 }
-const jobs = worker(() => {}, undefined, 1250);
+const jobs = worker(
+  (msg) => {
+    void sendUpdate(msg).catch(() => console.error("Update delayed"));
+  },
+  undefined,
+  1250,
+);
 console.log("Simulator started");
 while (!stopping) {
   try {
@@ -22,8 +28,11 @@ while (!stopping) {
     } else {
       await sleep(180);
     }
-  } catch {
-    console.error("Simulator waiting for database");
+  } catch (err) {
+    console.error(
+      "Simulator waiting for database",
+      (err as { code?: string }).code,
+    );
     await sleep(1000);
   }
 }

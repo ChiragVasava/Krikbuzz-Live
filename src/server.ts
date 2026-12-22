@@ -6,7 +6,16 @@ import { worker, mode } from "./ai.ts";
 import { notify } from "./push.ts";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { advance, db, head, history, snapshot, seed } from "./db.ts";
+import {
+  advance,
+  db,
+  head,
+  history,
+  snapshot,
+  seed,
+  listenForUpdates,
+  sendUpdate,
+} from "./db.ts";
 import { cursor, hub } from "./hub.ts";
 const hosted = process.env.VERCEL === "1";
 if (!hosted) await seed();
@@ -40,7 +49,9 @@ if (redis && sub) {
     else live.broadcast(msg);
   });
 }
-function publish(msg: unknown) {
+const unlisten = hosted ? listenForUpdates(live.broadcast) : undefined;
+async function publish(msg: unknown) {
+  if (hosted) return sendUpdate(msg).catch(() => live.broadcast(msg));
   if (redis?.isReady)
     void redis
       .publish("demo", JSON.stringify(msg))
@@ -57,7 +68,8 @@ async function tick(force = true) {
   }
   return b;
 }
-const jobs = worker(publish);
+// Only the persistent daemon should hold a session advisory lock on Vercel.
+const jobs = hosted ? undefined : worker(publish);
 routes(app, publish, tick);
 app.get("/api/health", (_, res) => res.json({ status: "ok" }));
 app.get("/api/time", (_, res) => res.json({ time: Date.now() }));
@@ -104,6 +116,9 @@ app.use(errors);
 let ticking = false;
 const timer = setInterval(async () => {
   if (ticking) return;
+  // The daemon owns normal ticks. A live socket can take over if it stalls.
+  // Never start a background transaction on an idle serverless instance.
+  if (hosted && (!live.hasViewers() || live.sinceDelivery() < 2700)) return;
   ticking = true;
   try {
     await tick(false);
@@ -129,6 +144,7 @@ for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, () => {
     clearInterval(timer);
     clearInterval(jobs);
+    unlisten?.();
     live.close();
     sub?.destroy();
     redis?.destroy();

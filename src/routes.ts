@@ -134,7 +134,7 @@ export function routes(
       name: fan.name,
       text,
     };
-    publish({ type: "chat", msg });
+    await publish({ type: "chat", msg });
     res.json(msg);
   });
   api.post("/ask", async (req, res) => {
