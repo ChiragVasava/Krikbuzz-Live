@@ -8,11 +8,19 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { advance, db, head, history, snapshot, seed } from "./db.ts";
 import { cursor, hub } from "./hub.ts";
-await seed();
+const hosted = process.env.VERCEL === "1" && !process.env.KRIK_WORKER;
+if (!hosted) await seed();
 const app = express(),
   server = createServer(app),
   live = await hub(server);
 app.use(express.json({ limit: "8kb" }));
+if (hosted) {
+  app.set("trust proxy", 1);
+  app.use((_, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+  });
+}
 if (process.env.TRUST_PROXY)
   app.set(
     "trust proxy",
@@ -109,7 +117,8 @@ const timer = setInterval(async () => {
     ticking = false;
   }
 }, 75);
-server.listen(
+export default server;
+if (!hosted) server.listen(
   z.coerce
     .number()
     .int()

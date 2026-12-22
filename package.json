@@ -8,6 +8,7 @@
   "scripts": {
     "setup:local": "node scripts/bootstrap.mjs",
     "build": "tsc --noEmit && vite build",
+    "build:vercel": "tsc -p tsconfig.server.json && vite build && npm run migrate && npm run seed",
     "start": "node --env-file-if-exists=.env src/server.ts",
     "migrate": "prisma migrate deploy",
     "seed": "node --env-file-if-exists=.env src/seed.ts",

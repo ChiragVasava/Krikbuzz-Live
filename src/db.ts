@@ -11,9 +11,16 @@ import {
   type Snapshot,
 } from "./cricket.ts";
 if (!process.env.DATABASE_URL) throw Error("Set DATABASE_URL");
+// A session advisory lock must not cross a transaction-mode pooler.
+const database = new URL(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL);
+if (database.hostname.endsWith(".neon.tech")) {
+  database.hostname = database.hostname.replace("-pooler.", ".");
+  database.searchParams.set("sslmode", "verify-full");
+}
 export const db = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-  max: 20,
+  connectionString: database.href,
+  max: process.env.VERCEL ? 6 : 20,
+  connectionTimeoutMillis: 10000,
 });
 db.on("error", () => console.error("Database connection lost"));
 export async function transaction<T>(work: (c: pg.PoolClient) => Promise<T>) {
