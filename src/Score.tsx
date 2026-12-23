@@ -172,9 +172,11 @@ export function Feed({ m, card }: { m: Snapshot; card: boolean }) {
                     #{b.seq} · {time(b.time)} ·{" "}
                     {b.source === "live"
                       ? "AI"
-                      : b.source === "test"
-                        ? "Test model"
-                        : "Match data"}
+                      : b.source === "cached"
+                        ? "AI phrasing · reused"
+                        : b.source === "test"
+                          ? "Test model"
+                          : "Match data"}
                   </small>
                 </div>
               </div>

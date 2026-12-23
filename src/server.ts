@@ -17,6 +17,7 @@ import {
   sendUpdate,
 } from "./db.ts";
 import { cursor, hub } from "./hub.ts";
+import { noteAudience } from "./budget.ts";
 const hosted = process.env.VERCEL === "1";
 if (!hosted) await seed();
 const app = express(),
@@ -70,6 +71,15 @@ async function tick(force = true) {
 }
 // Only the persistent daemon should hold a session advisory lock on Vercel.
 const jobs = hosted ? undefined : worker(publish);
+const audience =
+  mode === "live"
+    ? setInterval(() => {
+        if (live.hasViewers())
+          void noteAudience().catch(() =>
+            console.error("Audience check delayed"),
+          );
+      }, 15000)
+    : undefined;
 routes(app, publish, tick);
 app.get("/api/health", (_, res) => res.json({ status: "ok" }));
 app.get("/api/time", (_, res) => res.json({ time: Date.now() }));
@@ -144,6 +154,7 @@ for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, () => {
     clearInterval(timer);
     clearInterval(jobs);
+    clearInterval(audience);
     unlisten?.();
     live.close();
     sub?.destroy();

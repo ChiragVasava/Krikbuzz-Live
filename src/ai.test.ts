@@ -1,6 +1,13 @@
 import { test, expect, vi, afterEach } from "vitest";
 import { bowl, start, teams, open } from "./cricket.ts";
-vi.mock("./db.ts", () => ({ db: {} }));
+vi.mock("./db.ts", () => ({
+  db: { query: vi.fn(async () => ({ rows: [] })) },
+}));
+vi.mock("./budget.ts", () => ({
+  reserve: async () => 1,
+  finish: async () => {},
+  hasAudience: async () => true,
+}));
 vi.mock("./limits.ts", () => ({
   limit: async () => {},
   fail: (status: number) => {
@@ -10,7 +17,7 @@ vi.mock("./limits.ts", () => ({
 vi.stubEnv("AI_MODE", "live");
 vi.stubEnv("GEMINI_KEY", "dummy");
 vi.stubEnv("AI_TIMEOUT", "80");
-const { moderate, annotate, ask, refusal, modelAccess } =
+const { moderate, annotate, ask, refusal, modelAccess, safePhrase } =
   await import("./ai.ts");
 afterEach(() => vi.unstubAllGlobals());
 test("deployment preflight only reads metadata and redacts errors", async () => {
@@ -22,7 +29,7 @@ test("deployment preflight only reads metadata and redacts errors", async () => 
   vi.stubGlobal("fetch", read);
   expect(await modelAccess()).toBe("metadata OK");
   expect(read).toHaveBeenCalledWith(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite",
     expect.objectContaining({ headers: { "x-goog-api-key": "dummy" } }),
   );
   vi.stubGlobal(
@@ -55,6 +62,34 @@ test("malformed, outage and timeout withhold chat", async () => {
       ),
   );
   await expect(moderate("Nice")).rejects.toMatchObject({ status: 503 });
+});
+test("only validated slot phrases are reusable, with distinct provenance", async () => {
+  const { db } = await import("./db.ts");
+  const phrase = "{bowler} bowls to {striker}: {detail}";
+  expect(safePhrase(phrase)).toBe(true);
+  for (const suffix of [
+    " 99",
+    " Jack",
+    " {detail}",
+    " cover drive",
+    " WICKET",
+    " <script>",
+  ])
+    expect(safePhrase(phrase + suffix)).toBe(false);
+  fake({ lines: [phrase, phrase + " SIX"] });
+  const ball = bowl(start(), 1, 4);
+  expect(await annotate(ball)).toEqual({
+    source: "live",
+    line: ball.bowler + " bowls to " + ball.striker + ": FOUR",
+  });
+  vi.mocked(db.query).mockResolvedValueOnce({
+    rows: [{ phrases: [phrase], fresh: true }],
+  } as never);
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const next = bowl(ball.score, 2, 4);
+  expect((await annotate(next)).source).toBe("cached");
+  expect(fetcher).not.toHaveBeenCalled();
 });
 test("context decision and invented commentary are not trusted as facts", async () => {
   fake({ allow: false });

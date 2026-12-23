@@ -31,7 +31,7 @@ export async function local(kind, port) {
     (await db.query("select current_database() as name")).rows[0].name,
     "krik_" + kind,
   );
-  await db.query("truncate matches, users, limits, subscriptions cascade");
+  await db.query("truncate matches, users, limits, subscriptions, ai_calls, ai_phrases cascade");
   await store.seed();
   await store.seed();
   const base = "http://127.0.0.1:" + port;

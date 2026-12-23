@@ -34,6 +34,28 @@ function socket(origin, seq) {
   return ws;
 }
 try {
+  const { reserve, finish, usageReport, hasAudience, noteAudience } =
+    await import("../src/budget.ts");
+  const budget = { GEMINI_MODEL: "isolated-test", AI_RPM: 8, AI_RPD: 8 };
+  assert.equal(await hasAudience(), false);
+  await noteAudience();
+  assert.equal(await hasAudience(), true);
+  const competing = await Promise.allSettled(
+    Array.from({ length: 5 }, () => reserve("line", budget)),
+  );
+  assert.equal(competing.filter((r) => r.status === "fulfilled").length, 1);
+  const chatSlot = await reserve("moderate", budget);
+  await finish(chatSlot, "daily-quota", 33);
+  await assert.rejects(reserve("ask", budget), /budget paused/);
+  const report = await usageReport(budget);
+  assert.ok(
+    report.today.some(
+      (row) => row.result === "daily-quota" && row.paused_until > new Date(),
+    ),
+  );
+  console.log(
+    "AI concurrent daily budget, chat reserve, quota cooldown and audience passed",
+  );
   await past();
   await start();
   assert.deepEqual(await http("/health"), { status: "ok" });

@@ -5,7 +5,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { db, transaction, snapshot, board } from "./db.ts";
 import { fail, limit } from "./limits.ts";
 import { buckets, open, type Ball } from "./cricket.ts";
-import { mode, metrics, moderate, ask } from "./ai.ts";
+import { mode, metrics, moderate, ask, aiStatus } from "./ai.ts";
 import { subscribe } from "./push.ts";
 const digest = (t: string) => createHash("sha256").update(t).digest("hex");
 const field = (max: number) =>
@@ -43,6 +43,7 @@ export function routes(
     const m = await snapshot();
     res.json({
       mode,
+      ai: await aiStatus(),
       metrics,
       ageMs: Date.now() - m.updated,
       vapid: process.env.VAPID_PUBLIC || null,
