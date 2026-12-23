@@ -1,4 +1,4 @@
-const version = "kb-v3";
+const version = "kb-v4";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -18,6 +18,7 @@ self.addEventListener("activate", (e) =>
     Promise.all([
       caches.delete("kb-v1"),
       caches.delete("kb-v2"),
+      caches.delete("kb-v3"),
       self.clients.claim(),
     ]),
   ),

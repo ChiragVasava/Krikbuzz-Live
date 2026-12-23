@@ -1,3 +1,13 @@
+# Live Gemini and delivery checks - 23 December 2026
+
+[Production](https://krikbuzz-live-jade.vercel.app) at c9941e6, Windows Node 24.15.0. These measurements supersede the earlier off-mode results for hosted AI.
+
+- M5: Two initial upstream 503 responses prevented chat writes. A later real moderation decision allowed a cricket message (HTTP 200, persisted and delivered over WSS). A contextual insult outside the local filter returned 422 and was absent from history. Two successful classifier calls recorded. Not a general accuracy benchmark.
+- M6/G2: Gemini 3.5 Flash-Lite mapped a guest scoring question; the server returned Arun Roy and Neil Das tied at 7 after 2.0 overs. Observed nine successful wording calls plus cached reuse, two line HTTP 503s and one timeout. Playwright observed a three-fact live recap at seq 26818, innings 815. Private screenshot: artifacts/screenshots/ai-summary.png. Not every ball has an independent model call.
+- M2/M3: `npm run load -- https://krikbuzz-live-jade.vercel.app`, 12:00:34 UTC, seq 26736-26765. 50 clients x 30 = 1,500 unique, zero missing, duplicate, out-of-order or >=1 s. Delay p50/95/99/max 251/368/381/401 ms, clock offset -89 +/-118 ms. Worst gap 2,475 ms, mean payload 608 B. Local equivalent: 15/26/38/43 ms. Both runs: ten reconnecting clients each replayed four missed deliveries then received three live. Private reports: artifacts/hosted-ai-load.json and artifacts/local-23/artifacts/load.json.
+- Follow-up local checks: `npm run build`, `npm run lint`, `npm test` (10 tests), `npm run integration` and `npm run browser` passed. Includes concurrent budget reservations and cooldown, strict player roles, bounded 503 retry, six scroll sizes and frozen socket recovery.
+- [Remaining limits](DEPLOYMENT.md): project quota and continuous January capacity are not guaranteed. Physical microphone and real push delivery remain unverified.
+
 # Hosted verification - 22 December 2026
 
 [Public app](https://krikbuzz-live-jade.vercel.app) | [source](https://github.com/ChiragVasava/Krikbuzz-Live). Production Vercel with Neon PostgreSQL, data mode. This is a point-in-time test, not an uptime guarantee.

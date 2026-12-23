@@ -4,7 +4,7 @@ A five-over cricket match centre. Kochi Tides bat first against Jaipur Blaze. Wa
 
 **[Open Krikbuzz Live](https://krikbuzz-live-jade.vercel.app)** · [GitHub](https://github.com/ChiragVasava/Krikbuzz-Live) · [Evidence and exceptions](docs/VERIFICATION.md) · [Architecture](ARCHITECTURE.md) · [Operations](docs/DEPLOYMENT.md) · [20-minute walkthrough](docs/WALKTHROUGH.md).
 
-The public build uses Vercel and Neon PostgreSQL. Try it in a private window: watch the feed, ask “Who is the top scorer?”, then sign up with a unique password to predict the next over. The hosted app is in **data mode**: answers, commentary and summaries use match facts, not a live language model. Chat is read-only without moderation. The free infrastructure has monthly limits; see the runbook.
+The public build uses Vercel and Neon PostgreSQL. Try it in a private window: watch the feed, ask “Who is the top scorer?”, then sign up with a unique password to predict the next over. The hosted app uses **live Gemini** for question classification, moderation, commentary wording and highlight selection. Scores come from the match database. Do not put personal information in chat or questions. Free-tier limits can pause AI; scoring and replay do not depend on it.
 
 ## Run on Windows PowerShell or Linux
 
@@ -60,7 +60,7 @@ http://127.0.0.1:3100 · disposable fan **mira@example.invalid** / **local-fan-o
 
 ## Configuration and tests
 
-See [.env.example](.env.example). AI_MODE=off is the default: factual lines, deterministic limited Ask and summary, **no unmoderated chat** (503; obvious abuse 422). Test mode requires NODE_ENV=test and binds loopback. Live mode requires GEMINI_KEY; GEMINI_MODEL defaults to gemini-3.1-flash-lite, AI_TIMEOUT in milliseconds and AI_RPM shared via PostgreSQL. Do not enable on a continuous simulator without an approved budget. REDIS_URL enables fan-out, TRUST_PROXY is the exact trusted hop count, VAPID_PUBLIC/PRIVATE/CONTACT enable optional alerts. Only the public VAPID key is exposed. See [runbook](docs/DEPLOYMENT.md).
+See [.env.example](.env.example). AI_MODE=off is the default: factual lines, deterministic limited Ask and summary, **no unmoderated chat** (503; obvious abuse 422). Test mode requires NODE_ENV=test and binds loopback. Live mode requires GEMINI_KEY; GEMINI_MODEL defaults to gemini-3.5-flash-lite. AI_TIMEOUT defaults to 8000 ms. PostgreSQL shares app limits across workers: AI_RPM=10 and AI_RPD=400 per model. These are ceilings, not guaranteed provider quota. Do not enable on a continuous simulator without an approved budget. REDIS_URL enables fan-out, TRUST_PROXY is the exact trusted hop count, VAPID_PUBLIC/PRIVATE/CONTACT enable optional alerts. Only the public VAPID key is exposed. See [runbook](docs/DEPLOYMENT.md).
 
 ```sh
 npm run lint
@@ -110,6 +110,6 @@ Matches is an array with id, teams, score, open (nullable), lastSeq, updated and
 
 ## Status and AI disclosure
 
-M1–M4 local auth, scoring, replay and predictions; M5 chat and M6 model pipelines verified with test doubles only; M7 responsive views and offline reload locally exercised. G1 Compose failover locally tested; G2 three highlights tested without live generation. Voice uses editable browser speech input (mocked in tests); actual microphone and Web Push delivery unverified. See verification for separate hosted results.
+M1-M4: authentication, scoring, replay and predictions tested locally and on Vercel. M5-M6: live moderation, grounded Ask and generated wording verified on Vercel. Commentary reuses validated Gemini phrases by outcome; cached and fallback text are not fresh model calls. Chat fails closed if moderation is unavailable. M7: mobile layouts and offline reload tested. G1: Compose failover tested locally. G2: live three-highlight recap verified. Voice input was simulated; actual microphone and Web Push delivery remain unverified.
 
-OpenAI Codex assisted with architecture, implementation, generated tests, debugging, interface inspection, evidence and documentation. Runtime AI is separate: Gemini chooses constrained wording, maps questions, moderates chat and selects highlights. No Gemini calls were made during development. Test answers are not provider evidence. Review the code before presenting it.
+OpenAI Codex assisted with architecture, implementation, generated tests, debugging, interface inspection, evidence and documentation. Runtime AI is separate: Gemini chooses constrained wording, maps questions, moderates chat and selects highlights. Automated local suites use test doubles or off mode. Real production calls and limitations are documented in [verification](docs/VERIFICATION.md). Review the code before presenting it.

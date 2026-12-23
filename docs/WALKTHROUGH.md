@@ -1,12 +1,12 @@
 # Twenty-minute code walkthrough
 
-Use the loopback demo in [README](../README.md). Show the **test model** label. Do not describe it as a live Gemini run. Start the load probe in a second terminal against port 3000 early; it needs about 100 seconds. Read in this order: src/cricket.ts → migration → src/db.ts → src/hub.ts → src/live.ts → src/routes.ts → src/limits.ts → src/ai.ts → src/Score.tsx and src/main.tsx → scripts/integration.mjs → scripts/load.mjs.
+Use the loopback demo in [README](../README.md). Show the **test model** label. Do not describe it as a live Gemini run. Start the load probe in a second terminal against the demo with `npm run load -- http://127.0.0.1:3100` early; it needs about 100 seconds. Read in this order: src/cricket.ts → migration → src/db.ts → src/hub.ts → src/live.ts → src/routes.ts → src/limits.ts → src/ai.ts → src/Score.tsx and src/main.tsx → scripts/integration.mjs → scripts/load.mjs.
 
 ## 0–2 min • What did I build?
 
 **Q: What can I do without logging in?** Watch a fictional five-over game, inspect the scorecard and rankings, and ask about this innings. A fan account adds one pick per over and moderated chat. Show the live chips changing. This is a simulator, not licensed cricket data. Explain which parts were AI-assisted and what you tested personally.
 
-**Q: Why not static hosting?** One Node HTTP server in src/server.ts owns Express, ws and timers. The production frontend, API and socket share one origin. Simulation continues with zero tabs. PostgreSQL is the authority, not a browser or Redis.
+**Q: Why not static hosting?** Locally one Node HTTP server in src/server.ts owns Express, ws and timers. Vercel separates the simulator daemon from the HTTP and WebSocket function. The production frontend, API and socket share one origin. Simulation continues with zero tabs. PostgreSQL is the authority, not a browser or Redis.
 
 ## 2–5 min • How do I trust the score?
 
@@ -40,7 +40,9 @@ Use the loopback demo in [README](../README.md). Show the **test model** label. 
 
 **Q: Trace “Who is the top scorer?”** In src/main.tsx submit question → POST /ask in src/routes.ts → field length and IP limit → snapshot in src/db.ts. Its single SQL statement reads match state plus ordered balls for the active fixture as of one database snapshot. In src/ai.ts ask screens unsupported requests. In live mode gemini maps text to the intent schema, e.g. {kind:"top"}. No SQL or answer text comes from the model. In test/off mode classify supplies that intent. answer filters to the current global innings, collects distinct strikers, sums batRuns per striker, then returns **all** players equal to the maximum. Extras stay out. The prefix names team, innings and overs. In the integration fixture Arun Roy has six: 4 + 2, not the team's ten. Ask “Who will win tomorrow?” and show the refusal string in the answer field. The guard doesn't prove perfect intent classification; it stops unsupported data from becoming a new statistic.
 
-**Q: Can commentary delay a ball?** The worker scans pending null lines after commit. annotate only accepts a template with named slots, retries once, then falls back to the factual line. A text patch changes one row, not the scoreboard. summarize chooses three distinct indexes into computed facts, never arbitrary prose. Show src/ai.test.ts for invalid output and timeouts. Disclose real provider verification still pending.
+**Q: Can commentary delay a ball?** No model call is in the scoring transaction. In [ai.ts](../src/ai.ts), annotate fills safe slots with stored facts; a text patch changes one row, never the score. A new phrase is live, reuse is cached, and plain match text is fallback. In summarize the model can select only three distinct indexes into existing facts. Show the invalid-output and retry tests in [ai.test.ts](../src/ai.test.ts).
+
+**Q: Why not ask Gemini on every delivery?** One request per 2.5 seconds would mean 34,560 calls per day before chat. [budget.ts](../src/budget.ts) counts attempts across processes before calling Google. Six-hour reuse by outcome and recaps only for recent viewers protect interactive calls. The daily app ceiling is not a quota promise. Show the [live checks](VERIFICATION.md), including what happened when Google returned 503.
 
 ## 16–19 min • What breaks first at 100,000 fans?
 
@@ -50,7 +52,7 @@ Use the loopback demo in [README](../README.md). Show the **test model** label. 
 
 ## 19–20 min • What is not proven?
 
-**Q: What is still missing?** The public site and repository exist. The current release has no live model evaluation, no approved capacity for all of January, and no verified real-device push or microphone. Explain that offline score caching is not an offline backend. Local test-model evidence is not live evidence.
+**Q: What is still missing?** The public site and repository exist. One live test is not a guarantee of model accuracy or uptime. Fresh inference on every ball, continuous capacity through January and real-device push and microphone tests are not demonstrated. Explain that offline score caching is not an offline backend. Local test-model evidence is not live evidence.
 
 ## Fifteen fast follow-ups
 

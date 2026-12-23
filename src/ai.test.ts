@@ -67,6 +67,9 @@ test("only validated slot phrases are reusable, with distinct provenance", async
   const { db } = await import("./db.ts");
   const phrase = "{bowler} bowls to {striker}: {detail}";
   expect(safePhrase(phrase)).toBe(true);
+  expect(safePhrase("{striker} bowls to {bowler}: {detail}")).toBe(false);
+  expect(safePhrase("{bowler} to {striker} facing {detail}")).toBe(false);
+  expect(safePhrase("{detail} — {striker} faces {bowler}")).toBe(true);
   for (const suffix of [
     " 99",
     " Jack",
@@ -90,6 +93,24 @@ test("only validated slot phrases are reusable, with distinct provenance", async
   const next = bowl(ball.score, 2, 4);
   expect((await annotate(next)).source).toBe("cached");
   expect(fetcher).not.toHaveBeenCalled();
+});
+test("transient overload retries once; quota and invalid verdicts never retry", async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        candidates: [{ content: { parts: [{ text: '{"allow":true}' }] } }],
+      }),
+    )
+    .mockResolvedValueOnce(new Response("PerDay", { status: 429 }));
+  vi.stubGlobal("fetch", fetcher);
+  await moderate("Lovely bowling!");
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  await expect(moderate("Lovely bowling!")).rejects.toMatchObject({
+    status: 503,
+  });
+  expect(fetcher).toHaveBeenCalledTimes(3);
 });
 test("context decision and invented commentary are not trusted as facts", async () => {
   fake({ allow: false });

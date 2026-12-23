@@ -284,10 +284,15 @@ function App() {
                       el.scrollHeight - el.scrollTop - el.clientHeight < 32;
                   }}
                 >
-                  {info?.mode === 'off' ? (
-                    <p>Chat is read-only while moderation is offline. You can still ask about the match or make a prediction.</p>
-                  ) : !chat.length && (
-                    <p>No messages yet. Start the conversation.</p>
+                  {info?.mode === "off" ? (
+                    <p>
+                      Chat is read-only while moderation is offline. You can
+                      still ask about the match or make a prediction.
+                    </p>
+                  ) : (
+                    !chat.length && (
+                      <p>No messages yet. Start the conversation.</p>
+                    )
                   )}
                   {chat.map((x) => (
                     <p key={x.id}>
@@ -310,18 +315,31 @@ function App() {
                 >
                   <input
                     aria-label="Message"
-                    disabled={info?.mode === 'off'}
-                    placeholder={info?.mode === 'off' ? 'Chat paused' : 'Join the conversation'}
+                    disabled={info?.mode === "off"}
+                    placeholder={
+                      info?.mode === "off"
+                        ? "Chat paused"
+                        : "Join the conversation"
+                    }
                     required
                     value={message}
                     maxLength={280}
                     onChange={(e) => write(e.target.value)}
                   />
-                  <button aria-label="Send message" disabled={locked || info?.mode === 'off'}>
+                  <button
+                    aria-label="Send message"
+                    disabled={locked || info?.mode === "off"}
+                  >
                     <Send size={18} />
                   </button>
                 </form>
                 <p>Moderated · 5 messages per 10 seconds</p>
+                {info?.mode === "live" && (
+                  <p>
+                    Gemini checks messages before they appear here. Avoid
+                    sharing personal details.
+                  </p>
+                )}
               </article>
             )}
             {panel === 4 && (
@@ -329,7 +347,11 @@ function App() {
                 <h2>
                   <Sparkles /> Ask the match
                 </h2>
-                <p>Answers from this innings, ball by ball.</p>
+                <p>
+                  Answers from this innings, ball by ball.{" "}
+                  {info?.mode === "live" &&
+                    "Questions go to Gemini. Keep personal details out."}
+                </p>
                 {[
                   "Who is the top scorer?",
                   "What’s the run rate?",
