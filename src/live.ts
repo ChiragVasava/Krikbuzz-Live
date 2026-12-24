@@ -83,6 +83,7 @@ export function useLive(fan?: Fan) {
     }
     function retry() {
       if (closed) return;
+      if (!ready && current) save(current);
       ready = false;
       // A broken network can delay the browser's close event for many seconds.
       // Detach the old socket so late messages cannot affect its replacement.
@@ -128,6 +129,7 @@ export function useLive(fan?: Fan) {
             "/ws?matchId=demo&since=" +
             current!.lastSeq,
         ));
+        let replayed = 0;
         lastActivity = Date.now();
         sock.onclose = (e) => {
           if (sock !== ws) return;
@@ -142,7 +144,9 @@ export function useLive(fan?: Fan) {
             if (b.seq <= current.lastSeq) return;
             if (b.seq !== current.lastSeq + 1) return retry();
             lastActivity = Date.now();
-            save({
+            // Apply every replay frame in memory. Rendering and serializing an
+            // entire scorecard per missed ball can freeze a returning tab.
+            current = {
               ...current,
               open: b.open,
               lastSeq: b.seq,
@@ -152,12 +156,15 @@ export function useLive(fan?: Fan) {
                 ...current.balls.filter((x) => x.fixture === b.fixture),
                 b,
               ],
-            });
+            };
+            if (ready || ++replayed % 256 === 0) save(current);
             if (ready) {
               state(Date.now() - b.time < 6500 ? "Live" : "Catching up");
               if (b.complete || b.score.ended) refresh();
             }
           } else if (msg.type === "ready") {
+            if (msg.seq !== current.lastSeq) return retry();
+            if (replayed) save(current);
             lastActivity = Date.now();
             ready = true;
             tries = 0;
@@ -168,7 +175,10 @@ export function useLive(fan?: Fan) {
           } else if (msg.type === "chat") add([msg.msg]);
           else if (msg.type === "leaderboard") board(msg.rows);
           else if (msg.type === "summary") recap(msg.summary);
-          else if (msg.type === "commentary")
+          else if (
+            msg.type === "commentary" &&
+            current.balls.some((b) => b.seq === msg.ballSeq)
+          )
             save({
               ...current,
               balls: current.balls.map((b) =>

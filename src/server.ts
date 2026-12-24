@@ -22,7 +22,7 @@ const hosted = process.env.VERCEL === "1";
 if (!hosted) await seed();
 const app = express(),
   server = createServer(app),
-  live = await hub(server);
+  live = hub(server);
 app.use(express.json({ limit: "8kb" }));
 if (hosted) {
   app.set("trust proxy", 1);

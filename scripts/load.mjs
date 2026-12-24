@@ -49,7 +49,11 @@ function connect(c, since) {
     ws.onmessage = (e) => {
       const received = Date.now(),
         b = JSON.parse(e.data);
-      if (b.type === "ready") resolve();
+      if (b.type === "ready") {
+        const applied = c.events.at(-1)?.seq ?? since;
+        if (b.seq !== applied) reject(Error("Wrong ready cursor for " + c.id));
+        else resolve(b.seq);
+      }
       if (b.type === "ball")
         c.events.push({
           id: c.id,
@@ -74,7 +78,10 @@ async function until(n) {
   // Use connected viewers as a progress signal, not as the expected event set.
   // REST history below remains the independent source of truth.
   while (!clients.some((c) => (c.events.at(-1)?.seq ?? 0) >= n)) {
-    assert.ok(clients.some((c) => c.ws.readyState === 1), "All sockets closed");
+    assert.ok(
+      clients.some((c) => c.ws.readyState === 1),
+      "All sockets closed",
+    );
     await sleep(100);
   }
   await sleep(1100);
@@ -134,29 +141,47 @@ console.log(report);
 const subset = clients.slice(0, 10);
 for (const c of subset) {
   c.closing = true;
+  // Freeze each viewer's actual last applied event. A later REST snapshot
+  // can already include a delivery that this viewer still needs to replay.
+  c.ws.onmessage = null;
   c.ws.close();
   c.last = c.events.at(-1)?.seq ?? initial;
+  c.events = [];
 }
 const cut = await now();
 await until(cut + 4);
-await Promise.all(subset.map((c) => connect(c, c.last)));
+const watermarks = await Promise.all(subset.map((c) => connect(c, c.last)));
 const rejoined = await now();
 await until(rejoined + 3);
 for (const c of clients) {
   c.closing = true;
   c.ws.close();
 }
-const seqs = (await get("matches/demo/balls?since=" + cut)).balls
+const firstCursor = Math.min(...subset.map((c) => c.last));
+const seqs = (await get("matches/demo/balls?since=" + firstCursor)).balls
   .map((b) => b.seq)
   .filter((n) => n <= rejoined + 3);
-for (const c of subset)
+assert.deepEqual(
+  seqs,
+  Array.from(
+    { length: rejoined + 3 - firstCursor },
+    (_, i) => firstCursor + i + 1,
+  ),
+);
+const missed = subset.map((c, i) => watermarks[i] - c.last);
+for (const [i, c] of subset.entries()) {
+  assert.ok(missed[i] >= 4 && watermarks[i] <= rejoined);
   assert.deepEqual(
-    c.events
-      .filter((e) => e.seq > cut && e.seq <= rejoined + 3)
-      .map((e) => e.seq),
-    seqs,
+    c.events.filter((e) => e.seq <= rejoined + 3).map((e) => e.seq),
+    seqs.filter((seq) => seq > c.last),
   );
-report.replay = { clients: 10, missed: rejoined - cut, live: 3 };
+}
+report.replay = {
+  clients: 10,
+  missed: Math.min(...missed),
+  maxMissed: Math.max(...missed),
+  live: 3,
+};
 console.log(report.replay);
 mkdirSync("artifacts", { recursive: true });
 writeFileSync("artifacts/load.json", JSON.stringify({ report, records }));

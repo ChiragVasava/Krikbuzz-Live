@@ -7,6 +7,7 @@ const browser = await chromium.launch();
 try {
   // Give every viewport enough real feed rows to scroll past the scoreboard.
   for (let i = 0; i < 12; i++) await store.advance(true, 1);
+  const oldSnapshot = await store.snapshot();
   await start();
   const context = await browser.newContext({
     viewport: { width: 360, height: 800 },
@@ -137,6 +138,78 @@ try {
   console.log(
     "Stalled socket recovered without a close event at cursor",
     frozenAt,
+  );
+  await context.close();
+  await stalled.close();
+  await stop();
+  for (let i = 0; i < 520; i++) await store.advance(true, 1);
+  const target = await store.snapshot();
+  await start();
+  const returning = await browser.newPage();
+  await returning.addInitScript((old) => {
+    const key = "krik.public.v1";
+    localStorage.setItem(key, JSON.stringify(old));
+    window.writes = [];
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, value) {
+      if (k === key) window.writes.push(JSON.parse(value).lastSeq);
+      write.call(this, k, value);
+    };
+    // Drop one frame halfway through replay, without closing the socket.
+    const Native = WebSocket;
+    window.cursors = [];
+    window.received = [];
+    window.WebSocket = class extends Native {
+      constructor(url) {
+        super(url);
+        window.cursors.push(Number(new URL(url).searchParams.get("since")));
+        const first = window.cursors.length === 1;
+        this.addEventListener("message", (event) => {
+          const msg = JSON.parse(event.data);
+          if (msg.type !== "ball") return;
+          if (first && msg.seq === old.lastSeq + 257) {
+            event.stopImmediatePropagation();
+          } else if (!first || msg.seq < old.lastSeq + 257) {
+            window.received.push(msg.seq);
+          }
+        });
+      }
+    };
+  }, oldSnapshot);
+  await returning.goto(base);
+  await returning.locator(".on").waitFor({ timeout: 15000 });
+  const replay = await returning.evaluate(() => ({
+    cursors: window.cursors,
+    writes: window.writes,
+    received: window.received,
+    saved: JSON.parse(localStorage.getItem("krik.public.v1")),
+  }));
+  assert.deepEqual(replay.cursors, [
+    oldSnapshot.lastSeq,
+    oldSnapshot.lastSeq + 256,
+  ]);
+  assert.deepEqual(
+    replay.received,
+    Array.from(
+      { length: replay.saved.lastSeq - oldSnapshot.lastSeq },
+      (_, i) => oldSnapshot.lastSeq + 1 + i,
+    ),
+  );
+  assert(replay.saved.lastSeq >= target.lastSeq);
+  assert.deepEqual(replay.saved.score, replay.saved.balls.at(-1).score);
+  assert.equal(replay.saved.lastSeq, replay.saved.balls.at(-1).seq);
+  assert(
+    replay.writes.length < 12,
+    "Excessive replay saves: " + replay.writes.length,
+  );
+  console.log(
+    "Interrupted browser replay",
+    replay.cursors,
+    "recovered",
+    replay.saved.lastSeq,
+    "with",
+    replay.writes.length,
+    "saves",
   );
 } finally {
   await browser.close();

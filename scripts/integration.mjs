@@ -233,7 +233,7 @@ try {
   );
   // No publication: inject commits into every handoff stage, then rely on the shared tail.
   const server = createServer();
-  const stream = await hub(server, async () => {
+  const stream = hub(server, async () => {
     await advance(true, 1);
     await stream.reconcile();
   });

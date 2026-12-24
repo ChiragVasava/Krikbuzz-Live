@@ -19,12 +19,31 @@ const jobs = worker(
   1250,
 );
 console.log("Simulator started");
+let failures = 0;
+let previous: { seq: number; time: number } | undefined;
 while (!stopping) {
+  const started = Date.now();
   try {
     const ball = await advance();
+    failures = 0;
     if (ball) {
+      if (
+        previous &&
+        ball.seq === previous.seq + 1 &&
+        ball.time - previous.time > 3000
+      ) {
+        console.warn("Late delivery", {
+          seq: ball.seq,
+          gapMs: ball.time - previous.time,
+          beforeAttemptMs: started - previous.time,
+          acquisitionMs: ball.time - started,
+        });
+      }
+      previous = ball;
       void notify(ball).catch(() => console.error("Push unavailable"));
-      await sleep(2450);
+      // Don't add slow settlement or COMMIT time to the next interval.
+      // The locked database due check remains authoritative if we wake early.
+      await sleep(Math.max(0, ball.time + 2470 - Date.now()));
     } else {
       await sleep(180);
     }
@@ -33,7 +52,8 @@ while (!stopping) {
       "Simulator waiting for database",
       (err as { code?: string }).code,
     );
-    await sleep(1000);
+    // One short retry for a transient failure, then back off during outages.
+    await sleep(++failures === 1 ? 180 : 1000);
   }
 }
 clearInterval(jobs);

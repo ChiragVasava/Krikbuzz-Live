@@ -11,18 +11,16 @@ export function cursor(value: unknown) {
     throw Object.assign(Error("Invalid cursor"), { status: 400 });
   return Number(value);
 }
-export async function hub(
-  server: Server,
-  checkpoint = async (_phase: string) => {},
-) {
+export function hub(server: Server, checkpoint = async (_phase: string) => {}) {
   const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
   const peers = new Map<
     WebSocket,
     { seq: number; pending: Ball[] | null; alive: boolean }
   >();
-  let delivered = await head(),
-    lastDelivery = Date.now(),
-    busy = false;
+  // Private replay covers everything through the first viewer's watermark.
+  // The shared poll only needs commits made while this audience is connected.
+  let tail: { seq: number; busy: boolean } | undefined;
+  let lastDelivery = Date.now();
   function send(ws: WebSocket, data: string) {
     if (ws.bufferedAmount > 1024 * 1024) return ws.terminate();
     if (ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -32,10 +30,12 @@ export async function hub(
     for (const ws of peers.keys()) send(ws, data);
   }
   async function reconcile() {
-    if (busy) return;
-    busy = true;
+    const active = tail;
+    if (!active || active.busy) return;
+    active.busy = true;
     try {
-      for (const b of await history(delivered)) {
+      for (const b of await history(active.seq)) {
+        if (active !== tail) return;
         const data = JSON.stringify(b);
         for (const [ws, p] of peers) {
           if (p.pending) {
@@ -46,15 +46,17 @@ export async function hub(
             p.seq = b.seq;
           } else if (b.seq > p.seq) ws.close(1013);
         }
-        delivered = b.seq;
+        active.seq = b.seq;
         lastDelivery = b.time;
-        if (b.complete || b.score.ended)
-          broadcast({ type: "leaderboard", rows: await board() });
+        if (b.complete || b.score.ended) {
+          const rows = await board();
+          if (active === tail) broadcast({ type: "leaderboard", rows });
+        }
       }
     } catch {
       console.error("Reconciliation delayed");
     } finally {
-      busy = false;
+      active.busy = false;
     }
   }
   wss.on("connection", async (ws, req) => {
@@ -67,13 +69,22 @@ export async function hub(
         pending: [] as Ball[] | null,
         alive: true,
       };
+      if (!peers.size) lastDelivery = Date.now();
       peers.set(ws, p);
-      ws.on("close", () => peers.delete(ws)).on("pong", () => {
+      ws.on("close", () => {
+        peers.delete(ws);
+        if (!peers.size) tail = undefined;
+      }).on("pong", () => {
         p.alive = true;
       });
       await checkpoint("registered");
-      const high = await head();
+      const observed = await head();
+      if (ws.readyState !== WebSocket.OPEN) return;
+      // Concurrent head() reads can finish out of order. Never let a slower
+      // joiner miss the interval already covered by the shared tail.
+      const high = Math.max(observed, tail?.seq ?? 0);
       if (p.seq > high) return ws.close(1008);
+      tail ??= { seq: high, busy: false };
       await checkpoint("watermark");
       async function through(h: number) {
         while (p.seq < h && ws.readyState === 1) {
@@ -101,8 +112,14 @@ export async function hub(
       }
       p.pending = null;
       send(ws, JSON.stringify({ type: "ready", seq: p.seq }));
-    } catch {
-      ws.close(1008);
+    } catch (error) {
+      // Only an invalid subscription should make a client discard its cursor.
+      // A temporary DB failure must resume from the last applied ball.
+      ws.close(
+        error instanceof Error && "status" in error && error.status === 400
+          ? 1008
+          : 1013,
+      );
     }
   });
   const poll = setInterval(() => {

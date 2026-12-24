@@ -28,6 +28,21 @@ Use the loopback demo in [README](../README.md). Show the **test model** label. 
 4. The browser accepts only lastSeq+1 and replaces the absolute score. A gap forces another replay. Text patches use ballSeq and cannot move the cursor. A 250 ms shared database tail heals a missing publication. A dead process loses its sockets; replacement sockets replay from storage.
 5. Open scripts/integration.mjs: the checkpoint callback writes during registration, watermark and drain, then a fourth commit has no wake-up. Contrast with scripts/load.mjs: 50 real sockets, wait for ready, take another cursor, compare 30 new deliveries against persisted history. The ten intentionally disconnected clients are measured separately. Show [results](VERIFICATION.md).
 
+### Replay drill
+
+Run `npm run replay` from the repository root after local setup. It resets **krik_test** only; don't run integration at the same time. The [experiment](../scripts/replay.mjs) uses real PostgreSQL writes and a real loopback socket. Predict the output before running it:
+
+| Step | What the viewer receives | Why |
+| --- | --- | --- |
+| Return with 41 saved | 42, 43, 44, 45 | The database read stops at 45. |
+| A write commits after that watermark | 46, then ready with cursor 46 | The hub buffered 46. Ready confirms progress; it adds no runs. |
+| Commit 47 with no notification | 47 | The next shared poll reads the missing row. |
+| Everyone leaves for 520 balls | Returning viewer gets 48 through 567; a new viewer at 567 gets no old balls | Each has a private replay range. Both see 568 live. |
+
+**Thirty-second answer:** “The socket is just transport. PostgreSQL keeps the ordered record. I register the viewer before reading the high-water mark, replay through it, then drain newer events without a gap. The browser accepts only the next sequence number and replaces its score with the stored score. If the network drops, we may transmit a ball twice, but we never count its runs twice.”
+
+**What if 269 disappears?** [The browser test](../scripts/browser.mjs) starts at 12 and drops 269. Seeing 270 tells the client to stop and reconnect at **268**, not 270. The server resends 269 onward. [The load test](../scripts/load.mjs) checks each viewer from their own last event, not a later REST cursor that could hide a loss.
+
 ## 9–12 min • Who is allowed to do what?
 
 **Q: Can I add role=admin?** No. register takes its role argument from server code. Authenticated requests hash the opaque bearer and join the unexpired session to users. A missing token gives 401; a signed-in fan simulating gets 403. Open the concurrent requests in scripts/integration.mjs.

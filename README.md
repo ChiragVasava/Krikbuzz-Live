@@ -71,12 +71,19 @@ docker compose exec -T db createdb -U kb krik_test
 docker compose exec -T db createdb -U kb krik_capture
 npx playwright install chromium
 npm run integration
+npm run replay
 npm run browser
 npm run capture
 npm run load -- http://127.0.0.1:3000
 ```
 
 With npm run demo running, use node scripts/push-check.mjs to test the service worker in full Chromium via an injected event with no app page open. This does not test provider transport. Browser and capture commands use dist; run sequentially. Capture also needs ffmpeg and ffprobe with libvpx-vp9. Integration resets only krik_test, browser/capture only krik_capture, gated to the local Compose connection on 55439. Both launch isolated Node processes. Load requires the running app and takes about 100 s. `npm run pair` intentionally stops and restarts the local app replica; only run with the pair profile in **off** mode and no public traffic. It adds a fan and a real prediction. `npm run smoke` makes up to four live model calls, only after authorization. CI runs free quality and database gates.
+
+### Check reconnect and feed reliability
+
+After local setup, run **`npm run replay`** by itself. It uses the same isolated **krik_test** database as integration, resets that database, starts its own loopback WebSocket server and shuts it down. No paid service or model key is needed. Follow the [41 to 47 exercise](docs/WALKTHROUGH.md#replay-drill).
+
+With the regular app running, `npm run load` tests 50 live viewers plus ten reconnects. For a read-only check of already stored balls, run `npm run audit:feed -- http://127.0.0.1:3000 500`. Replace the URL with the public origin for hosted evidence. This checks sequence, score changes and timing in recent history, **not** network latency. It exits nonzero for a gap above three seconds, including maintenance or time spent stopped. There is no need to leave it running.
 
 ## HTTP and WebSocket examples
 
