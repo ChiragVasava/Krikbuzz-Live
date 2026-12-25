@@ -1,3 +1,17 @@
+# Feature and reliability audit - 25 December 2026
+
+**Production baseline (d1b26d8).** The 24 December post-deploy load run measured 1,500/1,500 unique deliveries across 50 WSS viewers (59857-59886), p50/95/99/max 265/387/408/440 ms, clock uncertainty 113 ms. Ten clients each recovered four missed plus three live events. An earlier run on the preceding release lost connections (1006) and did not pass. Chrome 159 caught up from 59335 to 59856 in four scorecard saves, then reloaded offline at 59857 and recovered to 59861.
+
+**Overnight audit.** `npm run audit:feed -- https://krikbuzz-live-jade.vercel.app 37920` read 59875-97794 in order. All 37,919 score transitions matched. **Cadence failed** twice: 5,079 ms before 74646 and 4,391 ms before 90948. Both occurred mid-innings with consecutive sequences; neither was a missing ball. The cause cannot be established from HTTP history. These are generation intervals, not socket latency. See [resource limits](DEPLOYMENT.md#january-capacity-check).
+
+**Local release candidate based on d1b26d8**, Windows Node 24.15.0, Docker PostgreSQL 17. No live provider in these tests:
+
+- M1-M5: `npm run integration` and `npm run replay` passed. A fixed sleep initially checked for a recap before the backlog drained. The test now waits up to 15 seconds and requires the exact chase-ending sequence, innings 2 and three distinct lines. Local `npm run load -- http://127.0.0.1:3217` measured 1,500/1,500 unique (570-599), zero missing, duplicate, reordered or late; 14/27/29/30 ms p50/95/99/max, uncertainty 2 ms, maximum interval 2,530 ms. Ten clients recovered four missed and three live events each.
+- M6: Build, lint and 11 unit tests passed. [Ask tests](../src/ai.test.ts) reject a mismatched over, a different innings and a surname found only inside another word. An opener at the non-striker's end can have zero runs. These are constrained examples, not an accuracy guarantee.
+- M7: [Playwright](../scripts/browser.mjs) reproduced the stale response before the fix. Editing after submission or while a response is delayed now clears it. Six scroll sizes, interrupted replay and frozen socket recovery passed. At 360x800 both scorecards switched correctly between a 30/0 first innings and 4/0 chase before and after an offline reload. The header remained on the chase. Private captures: scorecard-chase.png and scorecard-offline.png.
+
+Earlier entries below record the state **on their test dates**. For the active deployment and known limits see [README](../README.md).
+
 # Recovery and cadence - 24 December 2026
 
 - **Production before today's changes, 5fb8a81:** `npm run audit:feed -- https://krikbuzz-live-jade.vercel.app 33000` read 26555-59554 in order. All 32,999 score transitions checked against delivery outcomes agreed. The cadence gate **failed**: 4,344 ms before 39464 and 7,392 ms before 51901. A separate 500-event window ending at 59556 passed (maximum 2,682 ms). Stored timestamps alone cannot identify the cause. New daemon diagnostics distinguish time before a tick from time acquiring match state; neither proves future uptime.

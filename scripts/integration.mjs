@@ -132,8 +132,8 @@ try {
     ["Who has the most runs?", /Arun Roy — 6/],
     ["run rate?", /10.00/],
     ["over 1", /10 runs/],
-    ["boundaries", /1 fours/],
-    ["wickets?", /1 wickets/],
+    ["boundaries", /1 four, 0 sixes/],
+    ["wickets?", /1 wicket down/],
     ["last ball", /1 run/],
     ["current score", /10\/1/],
     ["target?", /No target/],
@@ -223,8 +223,18 @@ try {
   await past();
   assert.equal((await snapshot()).score.fixture, 2);
   assert.equal(await head(), last + 1);
-  await sleep(5500);
-  assert.equal((await http(match + "/summary")).lines.length, 3);
+  // The simulator just inserted most of a fixture faster than real time.
+  // Wait for the chase itself, not a fixed delay or a stale first-innings recap.
+  const deadline = Date.now() + 15000;
+  let summary = await http(match + "/summary");
+  while (summary?.ballSeq !== last && Date.now() < deadline) {
+    await sleep(200);
+    summary = await http(match + "/summary");
+  }
+  assert.equal(summary?.ballSeq, last, "Missing completed chase recap");
+  assert.equal(summary.innings, 2);
+  assert.equal(summary.lines.length, 3);
+  assert.equal(new Set(summary.lines).size, 3);
   await db.query("update sessions set expires=now()");
   await http(predict, pick, token, 401);
   await stop();

@@ -6,6 +6,8 @@ A five-over cricket match centre. Kochi Tides bat first against Jaipur Blaze. Wa
 
 The public build uses Vercel and Neon PostgreSQL. Try it in a private window: watch the feed, ask “Who is the top scorer?”, then sign up with a unique password to predict the next over. The hosted app uses **live Gemini** for question classification, moderation, commentary wording and highlight selection. Scores come from the match database. Do not put personal information in chat or questions. Free-tier limits can pause AI; scoring and replay do not depend on it.
 
+During a chase, open **Scorecard** and select either team to compare batting and over totals. The header still shows the live chase. After an online visit, an offline reload uses the last saved scorecard. **Ask** covers the active innings, not the team selected for review. See the [timed mock interview](docs/WALKTHROUGH.md#mock-interview-try-without-notes-first) and [hosting limits](docs/DEPLOYMENT.md#january-capacity-check).
+
 ## Run on Windows PowerShell or Linux
 
 Install Node 24 LTS with npm 11 and start Docker Desktop (Linux containers, Compose v2). Use npm.cmd/npx.cmd if PowerShell blocks script shims. For a new checkout only:

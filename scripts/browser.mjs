@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { local } from "./local.mjs";
@@ -84,6 +85,40 @@ try {
   await question.fill("Current score?");
   await button("Ask question").click();
   await p.locator(".answer").waitFor();
+  await question.fill("Who has the most runs?");
+  assert.equal(
+    await p.locator(".answer").count(),
+    0,
+    "Answer from previous question is still visible",
+  );
+  const pending = Promise.withResolvers();
+  await p.route(
+    "**/demo/ask",
+    async (route) => {
+      await pending.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const sent = p.waitForRequest("**/demo/ask");
+  await button("Ask question").click();
+  await sent;
+  await question.fill("How many wickets?");
+  pending.resolve();
+  await p.waitForFunction(
+    () => !document.querySelector('[aria-label="Ask question"]').disabled,
+  );
+  assert.equal(
+    await p.locator(".answer").count(),
+    0,
+    "Delayed response belongs to another question",
+  );
+  await button("Ask question").click();
+  await p
+    .locator(".answer")
+    .filter({ hasText: /wicket/ })
+    .waitFor();
+  console.log("Editing during and after Ask never shows a stale answer");
   await p.evaluate(() => {
     window.SpeechRecognition = class {
       start() {
@@ -210,6 +245,56 @@ try {
     "with",
     replay.writes.length,
     "saves",
+  );
+  await returning.close();
+  await stop();
+  // Finish the current fixture and prepare one known chase. No browser test
+  // controls are exposed by the application or used against hosted data.
+  let score = (await store.snapshot()).score;
+  while (!(score.team === 1 && score.ended))
+    score = (await store.advance(true, 6)).score;
+  for (let i = 0; i < 30; i++) await store.advance(true, 1);
+  await store.advance(true, 4);
+  await store.db.query("update matches set due=now()+interval '1 hour'");
+  await start();
+  const phone = await browser.newContext({
+    viewport: { width: 360, height: 800 },
+  });
+  const card = await phone.newPage();
+  mkdirSync("artifacts/screenshots", { recursive: true });
+  card.setDefaultTimeout(10000);
+  await card.goto(base);
+  await card.locator(".on").waitFor();
+  await card.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  async function bothInnings(label) {
+    await card.getByRole("button", { name: "Scorecard", exact: true }).click();
+    await card.getByRole("table", { name: "Jaipur Blaze batting" }).waitFor();
+    await card.getByRole("button", { name: /Kochi Tides.*30\/0/ }).click();
+    await card.getByRole("table", { name: "Kochi Tides batting" }).waitFor();
+    await card.screenshot({
+      path: "artifacts/screenshots/scorecard-" + label + ".png",
+      fullPage: true,
+    });
+    assert.equal(await card.getByText(/Over \d+ ·/).count(), 5);
+    assert.match(
+      await card.locator(".hero .active").innerText(),
+      /Jaipur Blaze/,
+    );
+    assert(
+      await card.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await card.getByRole("button", { name: /Jaipur Blaze.*4\/0/ }).click();
+    assert.equal(await card.getByText(/Over \d+ ·/).count(), 1);
+  }
+  await bothInnings("chase");
+  await phone.setOffline(true);
+  await card.reload({ waitUntil: "domcontentloaded" });
+  await card.locator(".badge").filter({ hasText: "Offline" }).waitFor();
+  await bothInnings("offline");
+  console.log(
+    "Both innings available live and after offline reload; header still shows the chase",
   );
 } finally {
   await browser.close();

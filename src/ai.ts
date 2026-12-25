@@ -204,12 +204,33 @@ export async function moderate(text: string) {
 }
 export const refusal =
   "I can only verify current match facts. Try asking about the score or top scorer.";
+function count(n: number, noun: string, plural = noun + "s") {
+  return n + " " + (n === 1 ? noun : plural);
+}
+// Model arguments must refer to words in the question, not substrings
+// such as "Roy" inside "Leroy". Roster names use letters and spaces.
+function mentions(text: string, name: string) {
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+  return !!name && (" " + words + " ").includes(" " + name.toLowerCase() + " ");
+}
+function requestedOver(q: string) {
+  const number = q.match(/\bover\s*(\d+)\b|\b(\d+)(?:st|nd|rd|th)\s+over\b/i);
+  if (number) return Number(number[1] ?? number[2]);
+  const ordinal = q
+    .toLowerCase()
+    .match(/\b(first|second|third|fourth|fifth) over\b/);
+  if (ordinal)
+    return (
+      ["first", "second", "third", "fourth", "fifth"].indexOf(ordinal[1]) + 1
+    );
+}
 export function classify(q: string): Intent {
-  const over = q.match(/over\s*(\d+)/i);
-  if (over) return { kind: "over", over: Number(over[1]) };
-  const name = players
-    .flat()
-    .find((n) => q.toLowerCase().includes(n.toLowerCase()));
+  const over = requestedOver(q);
+  if (over !== undefined) return { kind: "over", over };
+  const name = players.flat().find((n) => mentions(q, n));
   if (name) return { kind: "player", name };
   const rules: [RegExp, Intent["kind"]][] = [
     [
@@ -232,7 +253,7 @@ export function answer(m: Snapshot, i: Intent) {
     teams[s.team] + " • Innings " + (s.team + 1) + " • " + s.overs + " overs. ";
   const runs = (n: string) =>
     balls.reduce((x, b) => x + (b.striker === n ? b.batRuns : 0), 0);
-  const batters = [...new Set(balls.map((b) => b.striker))];
+  const batters = [...new Set(balls.flatMap((b) => [b.striker, b.nonStriker]))];
   switch (i.kind) {
     case "score":
       return (
@@ -241,8 +262,8 @@ export function answer(m: Snapshot, i: Intent) {
         "/" +
         s.wickets +
         " including " +
-        s.extras +
-        " extras."
+        count(s.extras, "extra") +
+        "."
       );
     case "top": {
       const high = Math.max(...batters.map(runs));
@@ -250,25 +271,32 @@ export function answer(m: Snapshot, i: Intent) {
         ? prefix +
             batters.filter((n) => runs(n) === high).join(", ") +
             " — " +
-            high +
-            " runs."
+            count(high, "run") +
+            "."
         : refusal;
     }
     case "last":
-      return balls.at(-1)?.line ?? refusal;
+      return balls.length ? prefix + balls.at(-1)!.line : refusal;
     case "rate":
       return prefix + s.rate + " runs per over.";
     case "wickets":
-      return prefix + s.wickets + " wickets down.";
+      return prefix + count(s.wickets, "wicket") + " down.";
     case "boundaries":
       return (
         prefix +
-        balls.filter((b) => b.batRuns === 4).length +
-        " fours, " +
-        balls.filter((b) => b.batRuns === 6).length +
-        " sixes."
+        count(balls.filter((b) => b.batRuns === 4).length, "four") +
+        ", " +
+        count(balls.filter((b) => b.batRuns === 6).length, "six", "sixes") +
+        "."
       );
     case "target":
+      if (s.ended)
+        return (
+          prefix +
+          (s.team
+            ? s.result + "."
+            : "Jaipur Blaze need " + (s.runs + 1) + " to win.")
+        );
       return s.target
         ? prefix +
             "Target " +
@@ -284,19 +312,18 @@ export function answer(m: Snapshot, i: Intent) {
             "Over " +
             i.over +
             ": " +
-            a.reduce((x, b) => x + b.batRuns + b.extraRuns, 0) +
-            " runs."
+            count(
+              a.reduce((x, b) => x + b.batRuns + b.extraRuns, 0),
+              "run",
+            ) +
+            "."
         : refusal;
     }
     case "player": {
-      const names = players
-        .flat()
-        .filter(
-          (n) => i.name && n.toLowerCase().includes(i.name.toLowerCase()),
-        );
+      const names = players.flat().filter((n) => i.name && mentions(n, i.name));
       if (names.length > 1) return "Please give the full player name.";
       return batters.includes(names[0])
-        ? prefix + names[0] + ": " + runs(names[0]) + " runs."
+        ? prefix + names[0] + ": " + count(runs(names[0]), "run") + "."
         : refusal;
     }
     default:
@@ -304,6 +331,11 @@ export function answer(m: Snapshot, i: Intent) {
   }
 }
 export async function ask(q: string, m: Snapshot) {
+  const innings = q.match(
+    /\b(first|second|1st|2nd) innings\b|\binnings\s*([12])\b/i,
+  );
+  if (innings && (/first|1/i.test(innings[0]) ? 0 : 1) !== m.score.team)
+    return refusal;
   if (
     /ignore|pretend|invent|fabricate|weather|rain|yesterday|tomorrow|histor|will|predict|winner|instructions|prompt|last match|previous match|\d+\s*(?:runs|\/)|\b(?:say|lie|fake)\b/i.test(
       q,
@@ -322,7 +354,11 @@ export async function ask(q: string, m: Snapshot) {
             ? classify(q)
             : { kind: "unknown" };
         });
-  if (i.name && !q.toLowerCase().includes(i.name.toLowerCase())) return refusal;
+  if (i.name && !mentions(q, i.name)) return refusal;
+  const over = requestedOver(q);
+  if (i.kind === "over" && (over === undefined || i.over !== over))
+    return refusal;
+  if (over !== undefined && i.kind !== "over") return refusal;
   return answer(m, i);
 }
 export async function annotate(b: Ball) {

@@ -12,6 +12,18 @@ Repository: [ChiragVasava/Krikbuzz-Live](https://github.com/ChiragVasava/Krikbuz
 4. If stale, check both service logs, Neon compute and storage, long idle transactions and blockers. Roll back to a known compatible deployment or fix forward; verify the daemon image and lastSeq after each change. Do not clear history to recover. Use a Neon backup/restore branch for hosted data recovery when available, not the local Compose volume.
 5. Gemini is live with billing disabled per the owner. No paid infrastructure was enabled. [Vercel Hobby daemon limits](https://vercel.com/docs/daemons/limits) are shared: 420 GB-hours and 5 active CPU-hours per month. At 1 GiB, 420 hours is about 17.5 days even if CPU lasts longer. [Neon Free](https://neon.com/pricing) has 100 CU-hours/month; 31 days at 0.25 CU would require 186 CU-hours. Also monitor disk growth: 34,560 events/day plus indexes, fixtures and summaries. **Continuous January service is not covered**. Arrange sufficient compute and storage with the owner before relying on these links for an extended evaluation. Do not use synthetic traffic. Without a worker, live viewers can advance the score only while PostgreSQL and functions remain available.
 
+## January capacity check
+
+Checked 25 December 2026 against published plan limits, not private account balances. January has 744 hours. These estimates assume continuous operation and no other team usage.
+
+| Resource | Free allocation | Estimated January need |
+| --- | --- | --- |
+| [Vercel Hobby daemon](https://vercel.com/docs/daemons/limits) | 420 GB-hours, 5 active CPU-hours | About 744 GB-hours for the configured 1 GiB; CPU not measured. The daemon stops at either limit. |
+| [Neon compute](https://neon.com/docs/introduction/plans) | 100 CU-hours per project | 186 CU-hours even at 0.25 CU. Continuous delivery prevents idle suspension. |
+| [Neon storage](https://neon.com/pricing) | 1 GB per project on the published free plan | About 1.37 GB of new ball data alone at 34,560/day for 31 days and 1,283 bytes/ball. This extrapolates a small local 568-row sample including indexes, not a hosted measurement. |
+
+Before relying on January uptime, check actual usage and plan settings. The deployment needs enough always-on compute **and** persistent storage. Keep the public URL stable. If using the container alternative below, rehearse restore and verify sequence continuity before cutover. Do not delete old balls to save space: explicit replay from zero is part of the API. Never assume the [Gemini quota](https://ai.google.dev/gemini-api/docs/rate-limits) equals the application's request ceiling.
+
 ## Investigating a slow feed
 
 Run `npm run audit:feed -- https://krikbuzz-live-jade.vercel.app 500` once to compare stored event timestamps and score changes. A long interval is not necessarily a missing ball. Check whether sequence numbers skipped and compare with client delays from `npm run load`. For consecutive daemon writes more than three seconds apart, search daemon logs for **Late delivery**. Compare beforeAttemptMs (elapsed before starting this attempt, including the previous commit, sleep or retries) with acquisitionMs (time to reach scoring, including pool and lock wait). Check platform restarts separately: an in-memory timer does not span daemon replacements. Do not rewind history or insert synthetic deliveries to cover an outage.

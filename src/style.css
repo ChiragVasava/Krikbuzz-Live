@@ -254,6 +254,31 @@ dialog {
   margin-bottom: 16px;
   box-shadow: 0 3px 8px #16203004;
 }
+.innings {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.innings button {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  padding: 9px 4px;
+  background: white;
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+.innings button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.innings span {
+  font-size: 12px;
+  font-weight: normal;
+}
+.innings button[aria-pressed="true"] span {
+  color: var(--lime);
+}
 table {
   border-collapse: collapse;
   width: 100%;

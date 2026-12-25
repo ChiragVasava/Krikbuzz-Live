@@ -1,5 +1,31 @@
 # Twenty-minute code walkthrough
 
+## Mock interview: try without notes first
+
+Set a 20-minute timer. Use the local demo for interaction and the [verification log](VERIFICATION.md) for measurements. Tell the interviewer which one they are seeing. Keep the answers below folded until you have explained each decision in your own words.
+
+| Clock | Interviewer prompt | Demonstrate |
+| --- | --- | --- |
+| 0–2 | What works for a guest? What did the coding assistant do? | Name one bug you reproduced, how you tested the fix and one limitation. |
+| 2–5 | Why is the reference score 10/1 and not 8/1? Can two servers bowl at once? | Trace [bowl](../src/cricket.ts) and [advance](../src/db.ts) to the commit. |
+| 5–9 | I missed 42–45 and 46 arrives as I reconnect. Now lose a notification. | Run `npm run replay` in a second terminal; explain each line before it appears. |
+| 9–12 | My pick races a wide. I post it twice. Which transaction wins? | Show [the race test](../scripts/integration.mjs) and explain the difference between locking and uniqueness. |
+| 12–16 | What if Gemini chooses the wrong over, invents a name, or fails during chat? | Show [the model tests](../src/ai.test.ts), then ask about a future winner. |
+| 16–19 | Would a successful 50-viewer test prove 100,000 viewers work? | Calculate bandwidth, memory and reconnect pressure. Distinguish delivery delay from ball interval. |
+| 19–20 | What would you change before a month-long evaluation? | Explain compute and storage limits, and which features degrade first. |
+
+<details>
+<summary>Check your answers and rehearse the follow-ups</summary>
+
+- **Scoring:** eight events, six legal, eight batter runs plus two extras. PostgreSQL serializes the due check, state, immutable delivery data and award updates. An uncommitted write is not published.
+- **Recovery:** register before reading the watermark, replay through 45, drain 46, then report ready at 46. A shared poll finds 47 even without a wakeup. A full browser restart can repeat reads, not runs.
+- **Prediction:** the first transaction to lock the match decides whether the target is still open. A wide increments the event count, closing the market even without a legal ball. A unique key alone cannot reject a late first pick.
+- **AI:** an allowed intent is not necessarily the right intent. Explicit over numbers must agree, names must match whole words and ambiguous players need clarification. The database supplies the figures. Missing moderation means 503 and no message. Reused wording is not a fresh generation.
+- **Scale:** at about 600 bytes per delivery, 100,000 sockets imply about 60 MB per burst before overhead. Watch event-loop lag, buffered bytes and reconnect reads. A five-second pause between two stored events is different from taking five seconds to deliver a committed event.
+- **Operations:** a health response alone does not show that the match is advancing. Compare two snapshots and inspect the [capacity table](DEPLOYMENT.md#january-capacity-check). Do not promise uninterrupted free hosting.
+
+</details>
+
 Use the loopback demo in [README](../README.md). Show the **test model** label. Do not describe it as a live Gemini run. Start the load probe in a second terminal against the demo with `npm run load -- http://127.0.0.1:3100` early; it needs about 100 seconds. Read in this order: src/cricket.ts → migration → src/db.ts → src/hub.ts → src/live.ts → src/routes.ts → src/limits.ts → src/ai.ts → src/Score.tsx and src/main.tsx → scripts/integration.mjs → scripts/load.mjs.
 
 ## 0–2 min • What did I build?
@@ -53,7 +79,7 @@ Run `npm run replay` from the repository root after local setup. It resets **kri
 
 ## 12–16 min • How do I stop the AI inventing statistics?
 
-**Q: Trace “Who is the top scorer?”** In src/main.tsx submit question → POST /ask in src/routes.ts → field length and IP limit → snapshot in src/db.ts. Its single SQL statement reads match state plus ordered balls for the active fixture as of one database snapshot. In src/ai.ts ask screens unsupported requests. In live mode gemini maps text to the intent schema, e.g. {kind:"top"}. No SQL or answer text comes from the model. In test/off mode classify supplies that intent. answer filters to the current global innings, collects distinct strikers, sums batRuns per striker, then returns **all** players equal to the maximum. Extras stay out. The prefix names team, innings and overs. In the integration fixture Arun Roy has six: 4 + 2, not the team's ten. Ask “Who will win tomorrow?” and show the refusal string in the answer field. The guard doesn't prove perfect intent classification; it stops unsupported data from becoming a new statistic.
+**Q: Trace “Who is the top scorer?”** Submit in [main.tsx](../src/main.tsx). [POST /ask](../src/routes.ts) validates length and applies the IP limit. [snapshot](../src/db.ts) reads match state and ordered fixture balls in one SQL statement. [ask](../src/ai.ts) screens unsupported questions. Gemini maps text to a typed intent such as {kind:"top"} in live mode; classify supplies it locally in test/off mode. The model cannot send SQL or write the answer. The server filters to this innings, lists both batters from each delivery, sums batRuns only for the striker, and returns everyone tied at the maximum. Extras stay out. In the integration fixture Arun Roy has six: 4 + 2, not the team's ten. Ask “Who will win tomorrow?” and show the refusal. Edit a question while its request is pending: a version counter keeps the previous response out of the new question. Classification can still misinterpret a question.
 
 **Q: Can commentary delay a ball?** No model call is in the scoring transaction. In [ai.ts](../src/ai.ts), annotate fills safe slots with stored facts; a text patch changes one row, never the score. A new phrase is live, reuse is cached, and plain match text is fallback. In summarize the model can select only three distinct indexes into existing facts. Show the invalid-output and retry tests in [ai.test.ts](../src/ai.test.ts).
 

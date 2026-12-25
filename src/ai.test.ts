@@ -137,7 +137,7 @@ test("model cannot award fictitious runs, invent a player or break a tie", async
   };
   fake({ kind: "top", answer: "Joe 999" });
   expect(await ask("Who is leading?", m)).toContain(
-    "Dev Nair, Arun Roy — 1 runs",
+    "Dev Nair, Arun Roy — 1 run.",
   );
   fake({ kind: "player", name: "Dev Nair" });
   expect(await ask("How many for Joe?", m)).toBe(refusal);
@@ -145,4 +145,43 @@ test("model cannot award fictitious runs, invent a player or break a tie", async
   expect(await ask("How many for Dev?", m)).toMatch(/full player name/);
   fake({ kind: "sql", query: "made up" });
   expect(await ask("Score?", m)).toBe(refusal);
+});
+test("Ask checks the requested over and the active innings against the question", async () => {
+  let score = start();
+  const balls = Array.from({ length: 7 }, (_, i) => {
+    const b = bowl(score, i + 1, i === 6 ? 4 : 0);
+    score = b.score;
+    return b;
+  });
+  const m = {
+    id: "demo",
+    teams,
+    score,
+    balls,
+    lastSeq: 7,
+    open: open(score),
+    updated: 0,
+  };
+  fake({ kind: "over", over: 2 });
+  expect(await ask("How many did they score?", m)).toBe(refusal);
+  expect(await ask("How many runs in over 1?", m)).toBe(refusal);
+  expect(await ask("How many runs in the second over?", m)).toContain(
+    "Over 2: 4 runs.",
+  );
+  expect(await ask("What about over 2 of the second innings?", m)).toBe(
+    refusal,
+  );
+  fake({ kind: "player", name: "Roy" });
+  expect(await ask("How many for Leroy?", m)).toBe(refusal);
+  expect(await ask("How many for Arun Roy?", m)).toContain("Arun Roy: 4 runs.");
+  fake({ kind: "player", name: "Arun Roy" });
+  const first = balls[0];
+  expect(
+    await ask("How many for Arun Roy?", {
+      ...m,
+      score: first.score,
+      balls: [first],
+      lastSeq: 1,
+    }),
+  ).toContain("Arun Roy: 0 runs.");
 });

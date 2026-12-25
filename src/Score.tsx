@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Radio, Flame, Waves } from "lucide-react";
 import { teams, players, type Snapshot, type Ball } from "./cricket.ts";
 export const time = (t: number | string) =>
@@ -77,7 +78,12 @@ export function Scoreboard({ m, status }: { m: Snapshot; status: string }) {
   );
 }
 export function Feed({ m, card }: { m: Snapshot; card: boolean }) {
-  const s = m.score,
+  const [showFirst, selectFirst] = useState(false);
+  const first =
+    m.score.team === 1
+      ? m.balls.findLast((b) => b.score.team === 0)?.score
+      : undefined;
+  const s = card && showFirst && first ? first : m.score,
     balls = m.balls.filter((b) => b.innings === s.innings),
     last = balls.at(-1);
   const names = card
@@ -90,8 +96,24 @@ export function Feed({ m, card }: { m: Snapshot; card: boolean }) {
     : [players[s.team][s.striker], players[s.team][s.partner]].filter(Boolean);
   return (
     <>
+      {card && first && (
+        <div className="innings" role="group" aria-label="Scorecard innings">
+          {[first, m.score].map((score) => (
+            <button
+              key={score.innings}
+              aria-pressed={s.innings === score.innings}
+              onClick={() => selectFirst(score.team === 0)}
+            >
+              {teams[score.team]}
+              <span>
+                {score.runs}/{score.wickets} · {score.overs} ov
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <article>
-        <table>
+        <table aria-label={teams[s.team] + " batting"}>
           <thead>
             <tr>
               <th>Batting</th>
@@ -125,7 +147,7 @@ export function Feed({ m, card }: { m: Snapshot; card: boolean }) {
           </tbody>
         </table>
         <div className="sub">
-          Bowling <b>{last?.bowler ?? "—"}</b>
+          {s.ended ? "Last bowler" : "Bowling"} <b>{last?.bowler ?? "—"}</b>
           <span className="right">
             Extras <b>{s.extras}</b>
           </span>
@@ -155,7 +177,8 @@ export function Feed({ m, card }: { m: Snapshot; card: boolean }) {
             <div key={b.seq}>
               {(b.complete || b.score.ended) && (
                 <div className="sub">
-                  End of over {b.over} · {b.score.overRuns} runs{" "}
+                  {b.complete ? "End of over " + b.over : "End of innings"} ·{" "}
+                  {b.score.overRuns} runs this over{" "}
                   <b className="right">
                     {b.score.runs}/{b.score.wickets}
                   </b>

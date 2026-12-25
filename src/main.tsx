@@ -37,13 +37,19 @@ function App() {
     [signup, join] = useState(false),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
-    [question, ask] = useState(""),
-    [answer, respond] = useState(""),
+    [question, setQuestion] = useState(""),
+    [answer, respond] = useState<{ text: string; innings: number }>(),
     [message, write] = useState(""),
     [notice, tell] = useState("");
   const modal = useRef<HTMLDialogElement>(null),
+    questionVersion = useRef(0),
     log = useRef<HTMLDivElement>(null),
     follow = useRef(true);
+  function ask(value: string) {
+    questionVersion.current++;
+    setQuestion(value);
+    respond(undefined);
+  }
   useEffect(() => {
     if (log.current && follow.current)
       log.current.scrollTop = log.current.scrollHeight;
@@ -183,7 +189,7 @@ function App() {
         <div className="columns">
           <section className={tab > 1 ? "hide" : ""}>
             <nav className="desktop">{nav(0, 2)}</nav>
-            <Feed m={m} card={tab === 1} />
+            <Feed key={m.score.fixture} m={m} card={tab === 1} />
           </section>
           <aside className={tab < 2 ? "hide" : ""}>
             <nav className="desktop">{nav(2, 5)}</nav>
@@ -364,9 +370,16 @@ function App() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void run(async () =>
-                      respond((await api(room + "/ask", { question })).answer),
-                    );
+                    const version = questionVersion.current;
+                    respond(undefined);
+                    void run(async () => {
+                      const result = await api(room + "/ask", { question });
+                      if (questionVersion.current === version)
+                        respond({
+                          text: result.answer,
+                          innings: m.score.innings,
+                        });
+                    });
                   }}
                 >
                   <input
@@ -388,9 +401,9 @@ function App() {
                     <Send size={17} />
                   </button>
                 </form>
-                {answer && (
+                {answer && answer.innings === m.score.innings && (
                   <p className="answer" role="status">
-                    {answer}
+                    {answer.text}
                   </p>
                 )}
               </article>
