@@ -10,6 +10,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: node scripts/check-load.mjs
       - run: node scripts/setup.mjs
       - run: docker compose up -d --wait db
       - run: docker compose exec -T db createdb -U kb krik_test

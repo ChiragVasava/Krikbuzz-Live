@@ -87,6 +87,8 @@ After local setup, run **`npm run replay`** by itself. It uses the same isolated
 
 With the regular app running, `npm run load` tests 50 live viewers plus ten reconnects. For a read-only check of already stored balls, run `npm run audit:feed -- http://127.0.0.1:3000 500`. Replace the URL with the public origin for hosted evidence. This checks sequence, score changes and timing in recent history, **not** network latency. It exits nonzero for a gap above three seconds, including maintenance or time spent stopped. There is no need to leave it running.
 
+The [load test](scripts/load.mjs) replaces the private `artifacts/load.json` at startup. Only count a result if the command exits zero and `report.status` is `passed`. A failed run records the phase, partial sample and observed disconnects (viewer ID, close code, last sequence and elapsed milliseconds). A hard interruption can leave `running`. Save a copy before another run. Run `node scripts/check-load.mjs` to reproduce the failure path with a loopback server and a separate temporary report.
+
 ## HTTP and WebSocket examples
 
 Run in the browser console on the app origin. Use a disposable local fan; do not print tokens. To test login send the same credentials without name. Use an admin token only in a private operator client.

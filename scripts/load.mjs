@@ -3,6 +3,45 @@ import { execSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 const base = process.argv[2] || "http://127.0.0.1:3000";
+const clients = Array.from({ length: 50 }, (_, id) => ({ id, events: [] }));
+const report = {
+  base: new URL(base).origin,
+  date: new Date(),
+  node: process.version,
+  os: process.platform,
+  commit: execSync(
+    "git rev-parse --short HEAD 2> " +
+      (process.platform === "win32" ? "NUL" : "/dev/null") +
+      " || echo initial",
+  )
+    .toString()
+    .trim(),
+  dirty: !!execSync("git status --porcelain").length,
+  disconnects: [],
+};
+let phase = "setup";
+let records;
+function sample() {
+  return clients.flatMap((c) =>
+    c.events.filter((e) => e.seq > report.start && e.seq <= report.start + 30),
+  );
+}
+function save(status) {
+  writeFileSync(
+    "artifacts/load.json",
+    JSON.stringify({
+      report: { ...report, phase, status },
+      records: records ?? sample(),
+    }),
+  );
+}
+mkdirSync("artifacts", { recursive: true });
+save("running");
+// An assertion, timeout or connection error must not leave yesterday's pass.
+process.on("exit", (code) => {
+  if (code !== 0 || phase !== "complete") save("failed");
+});
+
 // Retry transport failures on read-only control requests only. Never replace
 // a measured socket or discard a delayed delivery from the sample.
 async function get(path) {
@@ -32,9 +71,10 @@ for (let i = 0; i < 9; i++) {
   probes.push({ offset: time - (t + end) / 2, error: (end - t) / 2 + 1 });
 }
 const { offset, error } = probes.sort((a, b) => a.error - b.error)[0];
-const clients = Array.from({ length: 50 }, (_, id) => ({ id, events: [] }));
+
 function connect(c, since) {
   return new Promise((resolve, reject) => {
+    const opened = Date.now();
     const ws = (c.ws = new WebSocket(
       base.replace(/^http/, "ws") + "/ws?matchId=demo&since=" + since,
     ));
@@ -42,10 +82,20 @@ function connect(c, since) {
     ws.onclose = (event) => {
       const last = c.events.at(-1)?.seq ?? since;
       reject(Error(`Socket ${c.id} closed before ready: ${event.code}`));
-      if (!c.closing)
+      if (!c.closing && c.ws === ws) {
+        c.disconnected = true;
+        report.disconnects.push({
+          id: c.id,
+          code: event.code,
+          last,
+          phase,
+          elapsedMs: Date.now() - opened,
+        });
         console.warn("Unexpected close", c.id, event.code, "after", last);
+      }
     };
     c.closing = false;
+    c.disconnected = false;
     ws.onmessage = (e) => {
       const received = Date.now(),
         b = JSON.parse(e.data);
@@ -69,17 +119,21 @@ const deadline = setTimeout(() => {
   console.error("timeout");
   process.exit(1);
 }, 210000);
+phase = "connect";
 const initial = await now();
 for (let i = 0; i < clients.length; i += 10)
   await Promise.all(clients.slice(i, i + 10).map((c) => connect(c, initial)));
 const start = await now();
+report.start = start;
+phase = "measure";
 console.log("50 sockets ready, starting after", start);
 async function until(n) {
   // Use connected viewers as a progress signal, not as the expected event set.
   // REST history below remains the independent source of truth.
   while (!clients.some((c) => (c.events.at(-1)?.seq ?? 0) >= n)) {
     assert.ok(
-      clients.some((c) => c.ws.readyState === 1),
+      // CLOSING sockets still have a close event (and its code) to deliver.
+      clients.some((c) => !c.closing && !c.disconnected),
       "All sockets closed",
     );
     await sleep(100);
@@ -95,28 +149,14 @@ assert.deepEqual(
   expected.map((b) => b.seq),
   Array.from({ length: 30 }, (_, i) => start + i + 1),
 );
-const records = clients.flatMap((c) =>
-  c.events.filter((e) => e.seq > start && e.seq <= start + 30),
-);
+// Freeze the sample before the replay viewers reset their logs.
+records = sample();
 const times = records
   .map((e) => e.received + offset - e.time)
   .sort((a, b) => a - b);
 const unique = new Set(records.map((e) => e.id + ":" + e.seq)).size;
 const p = (n) => times[Math.ceil((times.length * n) / 100) - 1];
-const report = {
-  base,
-  date: new Date(),
-  node: process.version,
-  os: process.platform,
-  commit: execSync(
-    "git rev-parse --short HEAD 2> " +
-      (process.platform === "win32" ? "NUL" : "/dev/null") +
-      " || echo initial",
-  )
-    .toString()
-    .trim(),
-  dirty: !!execSync("git status --porcelain").length,
-  start,
+Object.assign(report, {
   unique,
   missing: 1500 - unique,
   duplicate: records.length - unique,
@@ -136,8 +176,9 @@ const report = {
   bytes: Math.round(
     records.reduce((sum, r) => sum + r.bytes, 0) / records.length,
   ),
-};
+});
 console.log(report);
+phase = "replay";
 const subset = clients.slice(0, 10);
 for (const c of subset) {
   c.closing = true;
@@ -183,8 +224,8 @@ report.replay = {
   live: 3,
 };
 console.log(report.replay);
-mkdirSync("artifacts", { recursive: true });
-writeFileSync("artifacts/load.json", JSON.stringify({ report, records }));
+phase = "validate";
+assert.equal(report.disconnects.length, 0, "Unexpected socket closure");
 clearTimeout(deadline);
 assert.equal(
   report.missing + report.duplicate + report.outOfOrder + report.late,
@@ -192,3 +233,5 @@ assert.equal(
 );
 assert.ok(report.worstGap <= 3000);
 assert.ok(report.max + error < 1000, "Clock uncertainty: inconclusive");
+phase = "complete";
+save("passed");

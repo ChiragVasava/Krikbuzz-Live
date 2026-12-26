@@ -1,3 +1,10 @@
+# Release checks - 26 December 2026
+
+- **Public release 81805f5, Chrome, 390 × 844:** signed-out viewer advanced from 127183 to 127186. The scoreboard stayed at document offset 68 px after scrolling. Offline reload retained 127186; reconnect advanced to 127188 without a page error. The answer for the first over of innings 3866 matched the stored 14 runs.
+- **Production load, Node 24.15.0 on Windows:** first run disconnected after 127150 (1006, cause unknown). Unchanged repeat 127189–127218 delivered 1,500/1,500 in order across 50 sockets. No missing, duplicate or late events. Delay p50/95/99/max 255/365/382/409 ms, clock uncertainty 105 ms. Ten viewers each replayed four missed balls and received three live.
+- **Stored history:** 89142–127141 passed all 37,999 score comparisons. The three-second interval check failed at 90948, 113554 and 126308 (4,391, 4,919 and 4,770 ms). A separate 500-ball window ending at 127253 passed with a maximum interval of 2,500 ms.
+- **Local regression:** [forced disconnect](../scripts/check-load.mjs) reproduced a stale success report after socket loss. Now a failed run replaces it with a failed status and all 50 partial deliveries. This tests the measurement tool, not the cause of production disconnects.
+
 # Feature and reliability audit - 25 December 2026
 
 **Production baseline (d1b26d8).** The 24 December post-deploy load run measured 1,500/1,500 unique deliveries across 50 WSS viewers (59857-59886), p50/95/99/max 265/387/408/440 ms, clock uncertainty 113 ms. Ten clients each recovered four missed plus three live events. An earlier run on the preceding release lost connections (1006) and did not pass. Chrome 159 caught up from 59335 to 59856 in four scorecard saves, then reloaded offline at 59857 and recovered to 59861.
